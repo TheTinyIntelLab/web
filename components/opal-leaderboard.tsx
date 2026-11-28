@@ -475,7 +475,7 @@ export function OpalLeaderboard({
 }) {
   const [trackId, setTrackId] = useState("registered-test")
   const [splitId, setSplitId] = useState("test")
-  const [k, setK] = useState(0)
+  const [k, setK] = useState(50)
   const supplementalSplits = { ...supplemental, prospective: [] }
   function getSelection(trackId: string, splitId: string) {
     const track = tracks.find((item) => item.id === trackId)
