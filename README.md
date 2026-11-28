@@ -64,9 +64,9 @@ Use Hugeicons Stroke Rounded from `@hugeicons/core-free-icons`, rendered with `H
 
 ## Opal-Bench page sync
 
-`pnpm build` syncs the leaderboard, runnable examples and citation from the Opal-Bench repository's `main` branch. Use `pnpm sync:opal-bench` to refresh them during development. The build fails if GitHub is unavailable or the leaderboard has no valid rows.
+`pnpm build` imports the public leaderboard and audit summaries, runnable examples and citation from Opal-Bench v1.2.0 at commit `5d8c1ebebe08bb60b0a13e7054476e95e8d7dcbd`. Use `pnpm sync:opal-bench` to refresh the generated files during development and `pnpm test` to check the imported results. The build fails if GitHub is unavailable or the required summaries are invalid.
 
-Set `GITHUB_TOKEN` to authenticate the sync when GitHub's anonymous API quota is too low for your builds.
+Set `GITHUB_TOKEN` if GitHub's anonymous API quota blocks resolution of a branch or tag override. The default pin and full SHA overrides fetch files directly.
 
 To preview unpublished benchmark results, set `OPAL_BENCH_SOURCE` to the root of a local Opal-Bench checkout in your shell. For example, in PowerShell:
 
@@ -76,7 +76,7 @@ pnpm build
 Remove-Item Env:OPAL_BENCH_SOURCE
 ```
 
-The override also works with `pnpm sync:opal-bench`. Paths are relative to the directory where you run the command. The page labels results from the checkout as a local working-tree snapshot. If the shipped few-shot file is missing, the page shows the published Markdown tables. Missing supplemental files leave their tracks unavailable.
+The override also works with `pnpm sync:opal-bench`. Paths are relative to the directory where you run the command. The page labels results from the checkout as a local working-tree snapshot. The external results and audit are required. The shipped few-shot view and supplemental scores depend on their own summary files.
 
 To sync an already pushed benchmark revision before it reaches `main`, clear `OPAL_BENCH_SOURCE` and set `OPAL_BENCH_REF` to a GitHub branch, tag or commit SHA. Use the full SHA when preparing a website commit so the generated results are reproducible. Both sync and build resolve the ref to a commit before fetching any files.
 

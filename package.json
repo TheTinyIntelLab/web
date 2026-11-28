@@ -8,6 +8,7 @@
     "sync:opal-bench": "node scripts/sync-opal-bench.mjs",
     "build": "node scripts/sync-opal-bench.mjs && next build",
     "start": "next start",
+    "test": "node --test scripts/opal-bench.test.mjs",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit"
