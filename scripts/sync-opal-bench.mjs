@@ -3,6 +3,8 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
+const release = "v1.2.0"
+const pinnedCommit = "5d8c1ebebe08bb60b0a13e7054476e95e8d7dcbd"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -27,11 +29,13 @@ if (localSource && githubRef) {
 // Remote files share one immutable commit. An explicit local source reads its working tree.
 const sha = localSource
   ? null
-  : (
-      await (
-        await get(`${api}/commits/${encodeURIComponent(githubRef || "main")}`)
-      ).json()
-    ).sha
+  : !githubRef || /^[a-f0-9]{40}$/.test(githubRef)
+    ? githubRef || pinnedCommit
+    : (
+        await (
+          await get(`${api}/commits/${encodeURIComponent(githubRef)}`)
+        ).json()
+      ).sha
 if (!localSource && !/^[a-f0-9]{40}$/.test(sha))
   throw new Error("Invalid GitHub commit")
 
@@ -49,7 +53,8 @@ async function sourceFile(path, optional = false) {
 
 const [
   readme,
-  leaderboard,
+  resultsJson,
+  auditJson,
   citation,
   shippedJson,
   footprintJson,
@@ -57,7 +62,8 @@ const [
   prospective,
 ] = await Promise.all([
   sourceFile("README.md"),
-  sourceFile("leaderboard/LEADERBOARD.md"),
+  sourceFile("leaderboard/external-results.json"),
+  sourceFile("leaderboard/external-audit.json"),
   sourceFile("CITATION.cff"),
   sourceFile("leaderboard/shipped-fewshot.json", true),
   sourceFile("leaderboard/footprint.json", true),
@@ -65,90 +71,7 @@ const [
   sourceFile("PROSPECTIVE.md", true),
 ])
 
-const metricHeaders = [
-  "method",
-  "ratio vs MID",
-  "rank [95% CI]",
-  "P(rank 1)",
-  "units better than MID",
-]
-const decimal = /^\d+(?:\.\d+)?$/
-const retiredOpal = /^v1[FOR](?:\s+[¹²³]+)?$/u
-
-const tracks = []
-let group = ""
-let track
-let budget
-for (const line of leaderboard.split(/\r?\n/)) {
-  if (line.startsWith("## ")) {
-    group = line.slice(3)
-    track = undefined
-    budget = undefined
-    continue
-  }
-  if (line.startsWith("### ")) {
-    track = {
-      id: `track-${tracks.length}`,
-      title: `${group} — ${line.slice(4)}`,
-      label: line.slice(4).split(":")[0],
-      group,
-      note: "",
-      budgets: [],
-    }
-    budget = undefined
-    continue
-  }
-  const k = line.match(/^#### k = (\d+)\s*$/)
-  if (k && track) {
-    if (!tracks.includes(track)) tracks.push(track)
-    budget = { k: Number(k[1]), headers: [], rows: [] }
-    track.budgets.push(budget)
-  } else if (budget && line.startsWith("|")) {
-    const cells = line
-      .slice(1, line.lastIndexOf("|"))
-      .split("|")
-      .map((cell) => cell.trim())
-    if (cells.every((cell) => /^:?-+:?$/.test(cell))) continue
-    if (!budget.headers.length) {
-      if (
-        cells.length !== metricHeaders.length ||
-        metricHeaders.some((header, index) => cells[index] !== header)
-      ) {
-        throw new Error(`Invalid leaderboard headers: ${line}`)
-      }
-      budget.headers = cells
-    } else {
-      const [method, ratio, rank, probability, units] = cells
-      const interval = rank?.match(/^[1-9]\d* \[([1-9]\d*)[–-]([1-9]\d*)\]$/)
-      const counts = units?.match(/^(\d+)\/([1-9]\d*)$/)
-      if (
-        cells.length !== budget.headers.length ||
-        !method ||
-        !decimal.test(ratio) ||
-        !Number.isFinite(Number(ratio)) ||
-        !interval ||
-        Number(interval[1]) > Number(interval[2]) ||
-        !decimal.test(probability) ||
-        Number(probability) > 1 ||
-        !counts ||
-        Number(counts[1]) > Number(counts[2])
-      ) {
-        throw new Error(`Invalid leaderboard row: ${line}`)
-      }
-      if (!retiredOpal.test(method)) budget.rows.push(cells)
-    }
-  } else if (track && !budget && line.trim()) track.note += `${line}\n`
-}
-if (!tracks.some((item) => item.budgets.some((item) => item.rows.length))) {
-  throw new Error("Opal-Bench sync found no leaderboard rows")
-}
-if (tracks.some((item) => item.budgets.some((item) => !item.rows.length))) {
-  throw new Error("Opal-Bench sync found an empty leaderboard budget")
-}
-const historicalTest = tracks.find((track) => /Locked test/i.test(track.title))
-if (!historicalTest?.budgets.some((budget) => budget.k === 20))
-  throw new Error("Missing locked test k = 20")
-
+const metricHeaders = ["Method", "MSE / MID"]
 const number = new Intl.NumberFormat("en-US")
 const percent = new Intl.NumberFormat("en-US", {
   style: "percent",
@@ -161,6 +84,200 @@ const fraction = (value) => nonnegative(value) && value <= 1
 const record = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
+function externalSummary(report, audit) {
+  const roster = Object.entries(report.model_status).map(([method, status]) => [
+    method,
+    status.pilot,
+    status.dev,
+    status.test,
+    status.fresh,
+  ])
+  if (roster.length !== 24 || roster.some((row) => row.some((cell) => !cell)))
+    throw new Error("Invalid external method roster or run status")
+
+  const cohorts = [
+    [
+      "registered",
+      "Registered retrospective",
+      [
+        ["dev", "Development"],
+        ["test", "Locked test"],
+        ["fresh", "SHEN26"],
+      ],
+    ],
+    ["pilot", "Shipped pilot", [["dev", "Development"]]],
+    [
+      "historical",
+      "Published historical",
+      [
+        ["dev", "Development"],
+        ["test", "Locked test"],
+        ["fresh", "SHEN26"],
+      ],
+    ],
+  ]
+  const tracks = cohorts.flatMap(([cohort, group, splits]) =>
+    splits.map(([split, label]) => {
+      const tables = Object.entries(report[cohort])
+        .filter(([key]) => key.startsWith(`${split}/`))
+        .map(([key, table]) => [Number(key.split("/")[1]), table])
+        .sort(([a], [b]) => a - b)
+      if (
+        !tables.length ||
+        (cohort === "registered" &&
+          tables.map(([k]) => k).join() !== "0,5,10,20,50")
+      )
+        throw new Error(`Missing score tables for ${cohort}/${split}`)
+
+      const [, { labs, units }] = tables[0]
+      if (
+        cohort === "registered" &&
+        split === "dev" &&
+        labs !== audit.rebuilt_development.labs.length
+      )
+        throw new Error(
+          "Registered development cohort does not match the audit"
+        )
+
+      const noise =
+        cohort === "registered"
+          ? audit.registered_noise_vs_mid[split]
+          : undefined
+      if (noise && noise.units !== units)
+        throw new Error(`Registered noise coverage does not match ${split}`)
+
+      const budgets = tables.map(([k, table]) => {
+        if (
+          table.labs !== labs ||
+          table.units !== units ||
+          !table.scores.length
+        )
+          throw new Error(`Invalid score cohort at ${cohort}/${split}/${k}`)
+        const variants = cohort !== "historical"
+        const headers = [
+          "Method",
+          ...(variants ? ["Variant"] : []),
+          "Point rank",
+          "MSE / MID",
+          "95% CI",
+          "vs point leader (Holm)",
+        ]
+        const rows = table.scores.map((score, index) => {
+          const { model, variant, rank, ratio, interval, tied_with_leader } =
+            score
+          if (
+            !model ||
+            (variants && !["frozen", "k-shot"].includes(variant)) ||
+            !count(rank) ||
+            rank === 0 ||
+            !nonnegative(ratio) ||
+            (interval !== null &&
+              (!Array.isArray(interval) ||
+                interval.length !== 2 ||
+                !interval.every(nonnegative) ||
+                interval[0] > interval[1])) ||
+            typeof tied_with_leader !== "boolean"
+          )
+            throw new Error(
+              `Invalid score at ${cohort}/${split}/${k} for ${model}`
+            )
+
+          return [
+            model,
+            ...(variants ? [variant === "frozen" ? "Frozen" : "K-shot"] : []),
+            String(rank),
+            ratio.toFixed(3),
+            interval
+              ? interval.map((bound) => bound.toFixed(3)).join("–")
+              : "Unavailable",
+            index === 0
+              ? "Point leader"
+              : tied_with_leader
+                ? "Indistinguishable"
+                : "Separated",
+          ]
+        })
+        const unavailable = variants
+          ? roster
+              .map(([method]) => method)
+              .filter(
+                (method) =>
+                  !table.scores.some((score) => score.model === method)
+              )
+          : []
+        const separatedPairs = table.comparisons.filter(
+          ({ p_holm }) => p_holm < 0.05
+        ).length
+        return {
+          k,
+          headers,
+          rows,
+          separatedPairs,
+          unavailable: [
+            ...new Set([...unavailable, ...table.omitted_incomplete]),
+          ],
+        }
+      })
+
+      return {
+        id: `${cohort}-${split}`,
+        title: `${group} · ${label}`,
+        label,
+        group,
+        note: `${labs} ${labs === 1 ? "lab" : "labs"} · ${units} ${units === 1 ? "unit" : "units"}.`,
+        noise: noise
+          ? {
+              coveredUnits: noise.covered_units,
+              units,
+              ratio: noise.covered_ratio_vs_mid.toFixed(3),
+            }
+          : null,
+        budgets,
+      }
+    })
+  )
+
+  const footprints = Object.entries(report.registered_footprints).map(
+    ([split, profiles]) => ({
+      trackId: `registered-${split}`,
+      rows: roster.map(([method]) => {
+        const profile = profiles[method]
+        if (profile == null) return [method, ...Array(7).fill("Unavailable")]
+        const {
+          params,
+          calibration_params,
+          embedding_input_bytes,
+          peak_ram_mib,
+          training_cpu_s,
+          inference_cpu_s_per_1000,
+          threads,
+        } = profile
+        if (
+          ![params, calibration_params, embedding_input_bytes, threads].every(
+            count
+          ) ||
+          ![peak_ram_mib, training_cpu_s, inference_cpu_s_per_1000].every(
+            nonnegative
+          ) ||
+          !report.hardware
+        )
+          throw new Error(`Invalid registered footprint for ${split}/${method}`)
+        return [
+          method,
+          number.format(params),
+          number.format(calibration_params),
+          number.format(embedding_input_bytes),
+          peak_ram_mib.toFixed(2),
+          training_cpu_s.toFixed(5),
+          inference_cpu_s_per_1000.toFixed(6),
+          `${report.hardware}, ${threads} thread${threads === 1 ? "" : "s"}`,
+        ]
+      }),
+    })
+  )
+  return { tracks, roster, footprints }
+}
+
 const splits = [
   ["dev", "Shipped development", "16 development labs."],
   [
@@ -168,7 +285,7 @@ const splits = [
     "Shipped locked test",
     "One lab and one cell line (BURGOLD25, HT-29).",
   ],
-  ["fresh", "Fresh SHEN26", "Two cell lines (HCT116 and GM12878)."],
+  ["fresh", "Shipped SHEN26", "Two cell lines (HCT116 and GM12878)."],
 ]
 
 const shipped = []
@@ -203,30 +320,13 @@ if (shippedJson !== null) {
         rows.sort((a, b) => a[1] - b[1])
         return {
           k: Number(k),
-          headers: metricHeaders.slice(0, 2),
+          headers: metricHeaders,
           rows: rows.map(([method, ratio]) => [method, ratio.toFixed(6)]),
         }
       }),
     })
   }
 }
-const fewShot = [
-  ...shipped,
-  ...tracks
-    .filter((track) => !shipped.length || !track.group.startsWith("Shipped"))
-    .map((track) => ({
-      ...track,
-      label: track.group.startsWith("Shipped")
-        ? `Shipped ${track.label}`
-        : `Historical ${track.label.toLowerCase()}`,
-      group: track.group.startsWith("Shipped")
-        ? "Shipped few-shot"
-        : "Historical few-shot",
-    })),
-]
-const defaultTrack =
-  shipped.find((track) => track.id === "shipped-test") ?? historicalTest
-
 function formatProfile(profile, label) {
   if (
     !record(profile) ||
@@ -464,6 +564,8 @@ if (trackJson !== null) {
   }
 }
 
+const external = externalSummary(JSON.parse(resultsJson), JSON.parse(auditJson))
+
 // Keep the runnable examples in step with the README.
 const commands = readme
   .split(/\r?\n/)
@@ -475,7 +577,10 @@ const score = commands.find((line) => line === "opal-bench-score fewshot")
 const submission = commands.find((line) =>
   line.startsWith("opal-bench-score fewshot --method ")
 )
-if (!install || !score || !submission)
+const replay = readme.match(
+  /python -m pytest -q tests\/test_reproduce_external\.py/
+)?.[0]
+if (!install || !score || !submission || !replay)
   throw new Error("Missing README scoring commands")
 await writeFile(new URL("public/opal-bench/CITATION.cff", root), citation)
 await writeFile(
@@ -484,12 +589,14 @@ await writeFile(
     {
       repo,
       sha,
-      syncedAt: new Date().toISOString().slice(0, 10),
+      release: sha === pinnedCommit ? release : null,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
       quickstart: `${install}\n${score}`,
       submission,
-      tracks: fewShot,
-      defaultTrack: defaultTrack.id,
+      replay: `${install}\n${replay}`,
+      tracks: [...external.tracks, ...shipped],
+      roster: external.roster,
+      registeredFootprints: external.footprints,
       footprint,
       supplemental,
       prospective,

@@ -18,6 +18,7 @@ type Budget = {
   rows: string[][]
   unavailable?: string[]
   unscored?: string[]
+  separatedPairs?: number
 }
 type Track = {
   id: string
@@ -25,6 +26,7 @@ type Track = {
   label: string
   group: string
   note: string
+  noise?: { coveredUnits: number; units: number; ratio: string } | null
   budgets: Budget[]
 }
 type Split = { id: string; label: string; budgets: Budget[] }
@@ -43,6 +45,16 @@ type Footprint = {
 }
 
 const footprintHeaders = ["Params", "Peak RAM (MiB)", "CPU seconds"]
+const registeredFootprintHeaders = [
+  "Method",
+  "Fitted params",
+  "Calibration params",
+  "Embedding / checkpoint (bytes)",
+  "Peak RAM (MiB)",
+  "Training CPU s",
+  "Inference CPU s / 1,000 pairs",
+  "Hardware",
+]
 const apiNote =
   "Opal-v1-API-K562 uses target MID on its source screen, HORLBECK18, and whenever the API abstains. It abstained on every SHEN26 pair."
 const apiUnseenNote =
@@ -113,6 +125,10 @@ function ResultsTable({
       rows.some(({ profile, reported }) => profile || (index === 0 && reported))
     )
   const headers = [...budget.headers, ...columns.map(({ header }) => header)]
+  const rowQualifier = budget.headers.findIndex(
+    (header) => header === "Variant" || header === "Task"
+  )
+  const variantIndex = budget.headers.indexOf("Variant")
 
   return (
     <div className="relative left-1/2 mt-4 w-[calc(100vw-40px)] max-w-[1080px] -translate-x-1/2 sm:w-[calc(100vw-48px)]">
@@ -144,11 +160,16 @@ function ResultsTable({
           {rows.map(({ method, scores, profile, reported }) => (
             <TableRow
               key={
-                id === "opal-auxiliary-footprint"
-                  ? `${method}:${scores[0]}`
+                rowQualifier > 0
+                  ? `${method}:${scores[rowQualifier - 1]}`
                   : method
               }
-              className={method === "MID" ? "border-b bg-muted" : "border-b"}
+              className={
+                method === "MID" &&
+                (variantIndex < 0 || scores[variantIndex - 1] === "Frozen")
+                  ? "border-b bg-muted"
+                  : "border-b"
+              }
             >
               <TableHead scope="row" className="py-3 pr-3 pl-1 font-normal">
                 {method}
@@ -212,13 +233,7 @@ function UnavailableScores({
   )
 }
 
-function FootprintNote({
-  footprint,
-  historical,
-}: {
-  footprint: Footprint
-  historical: boolean
-}) {
+function FootprintNote({ footprint }: { footprint: Footprint }) {
   const environment = footprint.environment
 
   return (
@@ -226,9 +241,6 @@ function FootprintNote({
       {environment
         ? `Footprint is measured per method across the shipped few-shot splits and budgets on ${environment.cpu} (${environment.os}, Python ${environment.python}, NumPy ${environment.numpy}, pandas ${environment.pandas}, BLAS threads ${environment.blas_threads}). For embedding methods, Params counts the fitted growth head. RAM and CPU also cover bank loading, any projection and interval generation. An n/a marks an unavailable measurement.`
         : "No footprint measurements published for this snapshot."}
-      {historical &&
-        Object.keys(footprint.reportedParams).length > 0 &&
-        " NET_ATT and NET_MLP parameter counts come from the original run."}
     </p>
   )
 }
@@ -239,16 +251,21 @@ function LeaderboardResults({
   footprint,
   empty,
   unseen = false,
+  showApiNote = true,
 }: {
   title: string
   budget?: Budget
   footprint?: Footprint
   empty?: string
   unseen?: boolean
+  showApiNote?: boolean
 }) {
   const scored = budget?.rows.length ?? 0
+  const entry = budget?.headers.includes("Variant")
+    ? "method variant"
+    : "method"
   const summary = scored
-    ? `${scored} ${scored === 1 ? "method" : "methods"} scored.`
+    ? `${scored} ${entry}${scored === 1 ? "" : "s"} scored.`
     : empty
   const hasApi = budget?.rows.some(([method]) => method === "Opal-v1-API-K562")
 
@@ -260,7 +277,7 @@ function LeaderboardResults({
       {scored > 0 && budget && (
         <ResultsTable budget={budget} title={title} footprint={footprint} />
       )}
-      {hasApi && (
+      {hasApi && showApiNote && (
         <p className="mt-4 text-base text-muted-foreground">
           {apiNote}
           {unseen && ` ${apiUnseenNote}`}
@@ -279,26 +296,18 @@ function FewShotResults({
   budget: Budget
   footprint: Footprint
 }) {
-  const historical = track.group === "Historical few-shot"
-
   return (
     <>
       <p className="mt-4">{track.title}</p>
       {track.note && (
         <p className="mt-2 text-base text-muted-foreground">{track.note}</p>
       )}
-      {historical && (
-        <p className="mt-2 text-base text-muted-foreground">
-          Ranks use the original published comparison set, so they may skip
-          positions.
-        </p>
-      )}
       <LeaderboardResults
         title={track.title}
         budget={budget}
         footprint={footprint}
       />
-      <FootprintNote footprint={footprint} historical={historical} />
+      <FootprintNote footprint={footprint} />
       {footprint.auxiliary.length > 0 && (
         <details className="mt-5 border-y py-3">
           <summary className="cursor-pointer font-heading text-sm">
@@ -317,6 +326,87 @@ function FewShotResults({
           />
         </details>
       )}
+    </>
+  )
+}
+
+function ComparisonResults({
+  track,
+  budget,
+  footprintRows,
+}: {
+  track: Track
+  budget: Budget
+  footprintRows?: string[][]
+}) {
+  return (
+    <>
+      <h3 className="mt-5 text-lg" aria-live="polite">
+        {track.title} · k = {budget.k}
+      </h3>
+      <p className="mt-2 text-base text-muted-foreground">{track.note}</p>
+      {track.id === "registered-dev" && (
+        <p className="mt-2 text-base text-muted-foreground">
+          Development comparisons use the amended exact two-sided sign-flip test
+          across 17 labs.
+        </p>
+      )}
+      {track.noise && (
+        <p className="mt-2 text-base text-muted-foreground">
+          Replicate noise was {track.noise.ratio} of MID error across the{" "}
+          {track.noise.coveredUnits} of {track.noise.units} units with matching
+          replicate data.
+        </p>
+      )}
+      {track.id === "registered-fresh" && (
+        <p className="mt-2 text-base text-muted-foreground">
+          Opal-v1-API-K562 abstained on every SHEN26 pair. Its zero-shot score
+          of 1.000 comes entirely from MID fallback.
+        </p>
+      )}
+      {track.id === "pilot-dev" && (
+        <p className="mt-2 text-base text-muted-foreground">
+          The pilot used the shipped development folds for both model selection
+          and reporting, with the original normalization.
+        </p>
+      )}
+      {budget.separatedPairs !== undefined && (
+        <p className="mt-2 text-base text-muted-foreground">
+          {budget.separatedPairs === 0
+            ? "No method pair reached Holm-adjusted significance at this budget."
+            : `${budget.separatedPairs} method ${budget.separatedPairs === 1 ? "pair reached" : "pairs reached"} Holm-adjusted significance at this budget.`}
+        </p>
+      )}
+      {footprintRows && (
+        <details className="mt-5 border-y py-3">
+          <summary className="cursor-pointer font-heading text-sm">
+            Model footprints for {track.label}
+          </summary>
+          <p className="mt-3 text-base text-muted-foreground">
+            Input size covers embedding and checkpoint files used by the scorer.
+            Inference timing includes target calibration and uses cached frozen
+            predictions for GenePert and Opal.
+          </p>
+          <ResultsTable
+            id="opal-registered-footprints"
+            title={`Registered model footprints for ${track.label}`}
+            budget={{
+              headers: registeredFootprintHeaders,
+              rows: footprintRows,
+            }}
+          />
+        </details>
+      )}
+      {Boolean(budget.unavailable?.length) && (
+        <p className="mt-3 text-base text-muted-foreground">
+          Score unavailable at this budget for {budget.unavailable?.join(", ")}.
+        </p>
+      )}
+      <LeaderboardResults
+        title={track.title}
+        budget={budget}
+        showApiNote={false}
+      />
     </>
   )
 }
@@ -370,20 +460,22 @@ function selectBudget(budgets: Budget[], k: number) {
 
 export function OpalLeaderboard({
   tracks,
-  defaultTrack,
   footprint,
+  roster,
+  registeredFootprints,
   supplemental,
   prospectiveProtocol,
 }: {
   tracks: Track[]
-  defaultTrack: string
   footprint: Footprint
+  roster: string[][]
+  registeredFootprints: { trackId: string; rows: string[][] }[]
   supplemental: Record<Exclude<SupplementalKind, "prospective">, Split[]>
   prospectiveProtocol?: ReactNode
 }) {
-  const [trackId, setTrackId] = useState(defaultTrack)
+  const [trackId, setTrackId] = useState("registered-test")
   const [splitId, setSplitId] = useState("test")
-  const [k, setK] = useState(20)
+  const [k, setK] = useState(0)
   const supplementalSplits = { ...supplemental, prospective: [] }
   function getSelection(trackId: string, splitId: string) {
     const track = tracks.find((item) => item.id === trackId)
@@ -475,9 +567,20 @@ export function OpalLeaderboard({
           </label>
         )}
       </div>
-      {track && budget && (
-        <FewShotResults track={track} budget={budget} footprint={footprint} />
-      )}
+      {track &&
+        budget &&
+        (track.group === "Shipped few-shot" ? (
+          <FewShotResults track={track} budget={budget} footprint={footprint} />
+        ) : (
+          <ComparisonResults
+            track={track}
+            budget={budget}
+            footprintRows={
+              registeredFootprints.find((item) => item.trackId === track.id)
+                ?.rows
+            }
+          />
+        ))}
       {details && (
         <SupplementalResults
           details={details}
@@ -486,6 +589,25 @@ export function OpalLeaderboard({
           prospectiveProtocol={prospectiveProtocol}
         />
       )}
+      <details className="mt-5 border-y py-3">
+        <summary className="cursor-pointer font-heading text-sm">
+          All {roster.length} methods and run status
+        </summary>
+        <ResultsTable
+          id="opal-method-roster"
+          title="External method roster and run status"
+          budget={{
+            headers: [
+              "Method",
+              "Shipped pilot",
+              "Registered development",
+              "Registered locked test",
+              "Registered SHEN26",
+            ],
+            rows: roster,
+          }}
+        />
+      </details>
     </div>
   )
 }

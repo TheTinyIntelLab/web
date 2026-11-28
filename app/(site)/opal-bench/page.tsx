@@ -6,7 +6,7 @@ import { OpalLeaderboard } from "@/components/opal-leaderboard"
 import data from "@/src/content/opal-bench.json"
 
 const description =
-  "Test how well a method predicts CRISPR pair growth in a new lab. Compare the results, get the data or submit your own method."
+  "Compare methods for held-out-lab CRISPR pair growth prediction, replay the published tables, or submit a method."
 export const metadata: Metadata = {
   title: "Opal-Bench",
   description,
@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 
 export default function OpalBench() {
   const source = `${data.repo}/blob/${data.sha ?? "main"}`
+  const leaderboard = `${source}/leaderboard/LEADERBOARD.md`
 
   return (
     <article className="mx-auto w-[calc(100%-40px)] max-w-[660px] text-[17px] leading-relaxed sm:w-[calc(100%-48px)] sm:text-lg">
@@ -61,18 +62,21 @@ export default function OpalBench() {
             />
           </a>
         </div>
-        <p className="mt-5 font-heading text-xs text-muted-foreground">
-          {data.sha
-            ? "Synced from GitHub on "
-            : "Local working-tree snapshot synced on "}
-          <time dateTime={data.syncedAt}>{data.syncedAt}</time>
-          {data.sha && (
-            <>
-              {" · "}
-              <a href={`${data.repo}/commit/${data.sha}`} className="underline">
-                View source commit
-              </a>
-            </>
+        <p className="mt-5 flex flex-wrap gap-x-3 font-heading text-xs text-muted-foreground">
+          {data.release && (
+            <a
+              href={`${data.repo}/releases/tag/${data.release}`}
+              className="underline"
+            >
+              Release {data.release}
+            </a>
+          )}
+          {data.sha ? (
+            <a href={`${data.repo}/commit/${data.sha}`} className="underline">
+              Source commit {data.sha.slice(0, 7)}
+            </a>
+          ) : (
+            "Local working-tree snapshot"
           )}
         </p>
       </header>
@@ -105,22 +109,78 @@ export default function OpalBench() {
       <section id="leaderboard" className="mt-10 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Leaderboard</h2>
         <p>
-          Few-shot scores compare each method&apos;s mean squared error with
-          MID, a baseline built from single-gene scores. Lower is better, and
-          each lab gets equal weight. Select a supplemental track to see its own
-          metrics.{" "}
+          The registered retrospective compares 24 methods for held-out-lab
+          transfer. Scores report mean squared error relative to fixed MID, a
+          baseline built from the single-gene scores. Lower is better, and each
+          lab gets equal weight.
+        </p>
+        <details className="mt-5 border-y py-3">
+          <summary className="cursor-pointer font-heading text-sm">
+            Registered cohorts, scoring, and disclosures
+          </summary>
+          <p className="mt-4">
+            The round used 17 rebuilt development labs, a four-lab locked test
+            with 31 units, and two SHEN26 units from one lab. The team excluded
+            ABBVIE25 because it couldn&apos;t verify the original counts. The
+            rebuild uses singles and controls to normalize scores. Genes, pairs,
+            and cell lines can recur across labs.
+          </p>
+          <p className="mt-4">
+            Frozen variants skip target calibration. K-shot variants use the
+            assigned measured pairs, which the scorer excludes from evaluation.
+            Point ranks follow the score order. Indistinguishable means the
+            Holm-adjusted paired lab test did not separate the row from the
+            point leader.
+          </p>
+          <p className="mt-4">
+            The Tiny Intelligence Lab built both Opal and the benchmark and had
+            already seen all the public tracks. Each registered holdout had one
+            retrospective attempt, and neither produced a Holm-significant
+            method pair. The separate{" "}
+            <a href={`${source}/PROSPECTIVE.md`} className="underline">
+              prospective protocol
+            </a>{" "}
+            uses an independent custodian and requires entries to freeze before
+            the pair outcomes become public.
+          </p>
+        </details>
+        <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-heading text-sm">
           <a
-            href={`${source}/leaderboard/LEADERBOARD.md`}
+            href={`${leaderboard}#external-model-comparison`}
             className="underline"
           >
-            Method definitions and scoring details
+            Scoring details
           </a>
-          .
-        </p>
+          <a
+            href={`${source}/leaderboard/external-results.json`}
+            className="underline"
+          >
+            Full pairwise comparisons
+          </a>
+          <a
+            href={`${leaderboard}#rank-agreement-across-tracks`}
+            className="underline"
+          >
+            Cross-track rank agreement
+          </a>
+          <a
+            href={`${data.repo}/tree/${data.sha ?? "main"}/src/external`}
+            className="underline"
+          >
+            Model cards
+          </a>
+          <a
+            href={`${source}/leaderboard/external-audit.json`}
+            className="underline"
+          >
+            Cohort and noise audit
+          </a>
+        </div>
         <OpalLeaderboard
           tracks={data.tracks}
-          defaultTrack={data.defaultTrack}
           footprint={data.footprint}
+          roster={data.roster}
+          registeredFootprints={data.registeredFootprints}
           supplemental={data.supplemental}
           prospectiveProtocol={
             data.prospective ? (
@@ -132,59 +192,86 @@ export default function OpalBench() {
       <section id="run" className="mt-12 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Run it locally</h2>
         <p className="mb-6">
-          Clone the repository and run these commands in a Python environment.
-          The shipped baselines run on a CPU with NumPy and pandas. See the
-          <a href={`${data.repo}#install`} className="underline">
-            {" "}
-            full setup instructions
+          Clone Opal-Bench, check out the{" "}
+          <a
+            href={`${data.repo}/commit/${data.sha ?? "main"}`}
+            className="underline"
+          >
+            source revision
+          </a>
+          , and create an environment with Python 3.10 or newer. See the{" "}
+          <a href={`${source}/README.md#install`} className="underline">
+            setup instructions
           </a>{" "}
-          to prepare additional data or reproduce the published tables.
+          for the full command list.
+        </p>
+        <h3 className="mb-2 text-lg">Run the shipped historical baselines</h3>
+        <p className="mb-4">
+          These commands score the shipped historical inputs on a CPU.
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.quickstart}\n\`\`\``} />
+        <h3 className="mt-6 mb-2 text-lg">Replay the registered tables</h3>
+        <p className="mb-4">
+          The replay regenerates the published leaderboard and results JSON from
+          bundled aggregate error receipts. You can run it with the public
+          checkout.
+        </p>
+        <ArticleBody body={`\`\`\`bash\n${data.replay}\n\`\`\``} />
       </section>
       <section id="submit" className="mt-12 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Benchmark your method</h2>
         <p className="mb-6">
-          Expose a factory that receives allowed training pairs and returns a
-          predictor. It gets calibration pairs and evaluation inputs with
-          outcomes removed. Return one prediction per row, or abstain at an
-          unsupported budget.
+          Expose a factory that takes authorized training pairs and returns a
+          predictor. Use the supplied singles and pair IDs, the assigned k
+          labeled calibration pairs, and disclosed public annotations,
+          embeddings, or networks. Evaluation outcomes stay with the scorer.
+          Return a finite prediction per evaluation row or skip an unsupported
+          budget.
         </p>
+        <p className="mb-4">Try your adapter on the shipped inputs.</p>
         <ArticleBody body={`\`\`\`bash\n${data.submission}\n\`\`\``} />
         <p className="mt-6">
-          Tune only on allowed training labs, never on the locked test or
-          SHEN26. Keep the published splits, draws, budgets and metric.
-          <a href={`${data.repo}#submit-a-method`} className="underline">
-            {" "}
-            Submit a pull request
-          </a>{" "}
-          with the required rows and a link to your code.
+          Tune only with leave-one-lab-out evaluation on development. Keep the
+          published splits, seeds, draws, budgets, and metric. Record the
+          development trials under the published resource limits. Freeze the
+          adapter, weights, and dependencies before the one-time locked
+          evaluation and run it offline.
+        </p>
+        <p className="mt-4">
+          Submit reproducible adapter code, dependency and asset checksums,
+          seeds, development trials, code and asset licenses, and footprint
+          measurements. Disclose prior screen access and any known or unknown
+          pretraining overlap.{" "}
+          <a href={`${source}/README.md#submit-a-method`} className="underline">
+            Submission instructions
+          </a>
+          {" · "}
+          <a href={`${source}/PREREG_EXTERNAL.md`} className="underline">
+            Registered protocol
+          </a>
         </p>
       </section>
       <section id="data" className="mt-12 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Data and citation</h2>
         <p>
-          The code is MIT licensed. Data keep their
-          <a
-            href={`${data.repo}/blob/main/DATA_LICENSES.md`}
-            className="underline"
-          >
-            {" "}
-            source licences
-          </a>
-          , and restricted screen tables aren&apos;t included. Published
-          aggregate errors aren&apos;t the underlying screen data.
-        </p>
-        <p className="mt-6">
-          Some methods improve the locked test but fail to beat MID on fresh
-          SHEN26. The{" "}
-          <a
-            href={`${data.repo}/blob/main/NEGATIVE_RESULTS.md`}
-            className="underline"
-          >
-            negative results
+          The{" "}
+          <a href={`${source}/DATASET_CARD.md`} className="underline">
+            dataset card
           </a>{" "}
-          record those comparisons.
+          describes the public data and its limits. The code is MIT licensed and
+          the data retain their{" "}
+          <a href={`${source}/DATA_LICENSES.md`} className="underline">
+            source licenses
+          </a>
+          . The{" "}
+          <a
+            href={`${source}/leaderboard/external-receipts.zip`}
+            className="underline"
+          >
+            receipt archive
+          </a>{" "}
+          records the amendments, attempts, and aggregate errors used to replay
+          the tables.
         </p>
         <p className="mt-6">
           <a href="/opal-bench/CITATION.cff" download className="underline">
