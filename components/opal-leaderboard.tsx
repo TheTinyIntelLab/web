@@ -343,9 +343,9 @@ function OverallResults({
     <>
       <h3 className="mt-5 text-lg">Overall score</h3>
       <p className="mt-2">
-        The score gives equal weight to k-shot MSE / MID at k = 5, 10, 20 and 50
-        on each of the two holdouts, locked test and retrospective SHEN26. A
-        method needs all eight ratios to receive a rank.
+        A method needs eight k-shot MSE / MID ratios to earn a rank. Locked test
+        and retrospective SHEN26 each contribute four, one at each of k = 5, 10,
+        20, and 50. All eight count equally.
       </p>
       <p className="mt-3 text-base">
         <a href={formulaUrl} className="underline">
@@ -355,13 +355,13 @@ function OverallResults({
         </a>
       </p>
       <p className="mt-3">
-        Higher scores are better. Each holdout column shows its geometric mean
-        across the four budgets. Equal displayed scores share a rank.
+        Higher scores are better. Each holdout column shows the geometric mean
+        of its four ratios. Equal displayed scores share a rank.
       </p>
       <p className="mt-3">
-        The archive defined this formula after the registered round. No method
-        pair reached Holm-adjusted significance on either holdout at any
-        individual budget.
+        The formula came after the registered round. At every individual budget
+        on both holdouts, the Holm-adjusted tests found no significant
+        difference between any pair of methods.
       </p>
       {tracks
         .filter(
@@ -714,8 +714,8 @@ export function OpalLeaderboard({
             {publishedView.label} · k = {publishedBudget.k}
           </h3>
           <p className="mt-2">
-            This supplemental evaluation uses the frozen registered
-            configurations on rebuilt development with 20 calibration pairs per{" "}
+            The registered configurations stayed fixed. On the rebuilt
+            development set, each method got 20 calibration pairs per{" "}
             {publishedView.id === "held-out-genes" ? "fold" : "lab"}.{" "}
             {publishedView.description}{" "}
             <a href={supplementalProtocolUrl} className="underline">

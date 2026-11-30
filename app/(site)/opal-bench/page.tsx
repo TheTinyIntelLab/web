@@ -118,29 +118,29 @@ export default function OpalBench() {
       <section id="leaderboard" className="mt-10 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Leaderboard</h2>
         <p>
-          The registered round compares 24 methods across 17 rebuilt development
-          labs, a four-lab locked test, and retrospective SHEN26. Each track
-          uses k = 0, 5, 10, 20, and 50.
+          The registered round compares 24 methods on 17 rebuilt development
+          labs, a four-lab locked test, and retrospective SHEN26. On each track,
+          methods get 0, 5, 10, 20, or 50 measured pairs for calibration.
         </p>
         <details className="mt-5 border-y py-3">
           <summary className="cursor-pointer font-heading text-sm">
             Registered cohorts, scoring, and disclosures
           </summary>
           <p className="mt-4">
-            The locked test has 31 units. Retrospective SHEN26 has two units
-            from one lab. The team excluded ABBVIE25 because it couldn&apos;t
-            verify the original counts. The rebuild uses singles and controls to
-            normalize scores. Genes, pairs, and cell lines can recur across
-            labs.
+            The locked test has 31 units, and retrospective SHEN26 has two units
+            from one lab. The team couldn&apos;t verify ABBVIE25&apos;s original
+            counts, so it left that lab out of the registered round. The rebuild
+            uses single-gene scores and controls to normalize the data. Genes,
+            pairs, and cell lines can recur across labs.
           </p>
           <p className="mt-4">
-            Per-budget tables report mean squared error relative to fixed MID, a
-            baseline built from single-gene scores. Lower MSE / MID is better,
-            and each lab gets equal weight. Frozen variants skip target
-            calibration. K-shot variants use the assigned measured pairs, which
-            the scorer excludes from evaluation. Point ranks follow the score
-            order. Indistinguishable means the Holm-adjusted paired lab test did
-            not separate the row from the point leader.
+            The per-budget tables compare each method&apos;s mean squared error
+            with MID, a fixed baseline built from single-gene scores. Lower
+            ratios are better, and each lab gets equal weight. Frozen variants
+            skip target calibration. K-shot variants calibrate on the assigned
+            pairs, and the scorer evaluates them on the remaining pairs. An
+            &quot;Indistinguishable&quot; row means the Holm-adjusted paired lab
+            test found no significant difference from the point leader.
           </p>
           <p className="mt-4">
             The Tiny Intelligence Lab built both Opal and the benchmark and had
