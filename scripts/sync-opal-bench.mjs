@@ -3,8 +3,9 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.2.0"
-const pinnedCommit = "5d8c1ebebe08bb60b0a13e7054476e95e8d7dcbd"
+const release = "v1.3.0"
+const pinnedCommit = "3b6c9a9a3f130935553fccc49e09dd131a8f4906"
+const scoredCommit = "5d8c1eb"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -55,6 +56,8 @@ const [
   readme,
   resultsJson,
   auditJson,
+  leaderboardMarkdown,
+  supplementalJson,
   citation,
   shippedJson,
   footprintJson,
@@ -64,6 +67,8 @@ const [
   sourceFile("README.md"),
   sourceFile("leaderboard/external-results.json"),
   sourceFile("leaderboard/external-audit.json"),
+  sourceFile("leaderboard/LEADERBOARD.md"),
+  sourceFile("leaderboard/supplemental-results.json", true),
   sourceFile("CITATION.cff"),
   sourceFile("leaderboard/shipped-fewshot.json", true),
   sourceFile("leaderboard/footprint.json", true),
@@ -83,6 +88,17 @@ const nonnegative = (value) => Number.isFinite(value) && value >= 0
 const fraction = (value) => nonnegative(value) && value <= 1
 const record = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value)
+const historicalGroup = "Historical (not the official ranking)"
+const registeredBudgets = [0, 5, 10, 20, 50]
+
+function noiseSummary(noise) {
+  if (!noise) return null
+  return {
+    coveredUnits: noise.covered_units,
+    units: noise.units,
+    ratio: noise.covered_ratio_vs_mid?.toFixed(3) ?? null,
+  }
+}
 
 function externalSummary(report, audit) {
   const roster = Object.entries(report.model_status).map(([method, status]) => [
@@ -98,11 +114,11 @@ function externalSummary(report, audit) {
   const cohorts = [
     [
       "registered",
-      "Registered retrospective",
+      "Registered round",
       [
         ["dev", "Development"],
         ["test", "Locked test"],
-        ["fresh", "SHEN26"],
+        ["fresh", "Retrospective SHEN26"],
       ],
     ],
     ["pilot", "Shipped pilot", [["dev", "Development"]]],
@@ -112,7 +128,7 @@ function externalSummary(report, audit) {
       [
         ["dev", "Development"],
         ["test", "Locked test"],
-        ["fresh", "SHEN26"],
+        ["fresh", "Retrospective SHEN26"],
       ],
     ],
   ]
@@ -125,7 +141,7 @@ function externalSummary(report, audit) {
       if (
         !tables.length ||
         (cohort === "registered" &&
-          tables.map(([k]) => k).join() !== "0,5,10,20,50")
+          tables.map(([k]) => k).join() !== registeredBudgets.join())
       )
         throw new Error(`Missing score tables for ${cohort}/${split}`)
 
@@ -222,16 +238,10 @@ function externalSummary(report, audit) {
       return {
         id: `${cohort}-${split}`,
         title: `${group} · ${label}`,
-        label,
-        group,
+        label: cohort === "registered" ? label : `${group} · ${label}`,
+        group: cohort === "registered" ? group : historicalGroup,
         note: `${labs} ${labs === 1 ? "lab" : "labs"} · ${units} ${units === 1 ? "unit" : "units"}.`,
-        noise: noise
-          ? {
-              coveredUnits: noise.covered_units,
-              units,
-              ratio: noise.covered_ratio_vs_mid.toFixed(3),
-            }
-          : null,
+        noise: noiseSummary(noise),
         budgets,
       }
     })
@@ -285,7 +295,11 @@ const splits = [
     "Shipped locked test",
     "One lab and one cell line (BURGOLD25, HT-29).",
   ],
-  ["fresh", "Shipped SHEN26", "Two cell lines (HCT116 and GM12878)."],
+  [
+    "fresh",
+    "Shipped retrospective SHEN26",
+    "Two cell lines (HCT116 and GM12878).",
+  ],
 ]
 
 const shipped = []
@@ -300,7 +314,7 @@ if (shippedJson !== null) {
       id: `shipped-${id}`,
       title: label,
       label,
-      group: "Shipped few-shot",
+      group: historicalGroup,
       note: scope,
       budgets: Object.entries(budgets).map(([k, ratios]) => {
         if (
@@ -564,23 +578,159 @@ if (trackJson !== null) {
   }
 }
 
-const external = externalSummary(JSON.parse(resultsJson), JSON.parse(auditJson))
+const report = JSON.parse(resultsJson)
+const audit = JSON.parse(auditJson)
+const external = externalSummary(report, audit)
+const overallBudgets = registeredBudgets.slice(1)
+const overallTracks = ["test", "fresh"]
+if (
+  (sha === pinnedCommit || report.overall) &&
+  (!report.overall?.scores?.length ||
+    report.overall.tracks.join() !== overallTracks.join() ||
+    report.overall.budgets.join() !== overallBudgets.join())
+)
+  throw new Error("Missing published overall scores or unexpected protocol")
+
+const overall =
+  report.overall?.scores.map(
+    ({ rank, model, score, track_ratios, ratios_by_budget }) => {
+      if (
+        !count(rank) ||
+        rank === 0 ||
+        !model ||
+        !nonnegative(score) ||
+        !overallTracks.every(
+          (track) =>
+            nonnegative(track_ratios?.[track]) &&
+            overallBudgets.every((k) => ratios_by_budget?.[track]?.[k] > 0)
+        )
+      )
+        throw new Error(`Invalid overall score for ${model}`)
+      return [
+        String(rank),
+        model,
+        score.toFixed(3),
+        track_ratios.test.toFixed(3),
+        track_ratios.fresh.toFixed(3),
+      ]
+    }
+  ) ?? []
+
+const restrictedGroup = "Restricted-licence labs"
+const restricted = [
+  ["DU17", "Registered", "Registered development."],
+  ["HAN17", "Registered", "Registered locked test."],
+  ["KLINGBEIL24", "Registered", "Registered locked test."],
+  ["SCHEMATIC25", "Registered", "Registered locked test."],
+  [
+    "ABBVIE25",
+    "Exploratory",
+    "Exploratory holdout using published abundances. The registered round excluded it because the original integer construct counts could not be verified.",
+  ],
+].flatMap(([lab, status, note]) => {
+  const summary = report.restricted_labs?.[lab]
+  if (!summary) {
+    if (sha === pinnedCommit)
+      throw new Error(`Missing restricted lab scores for ${lab}`)
+    return []
+  }
+
+  return [
+    {
+      id: `restricted-${lab.toLowerCase()}`,
+      title: `${lab} · ${status}`,
+      label: `${lab} · ${status}`,
+      group: restrictedGroup,
+      note,
+      noise: noiseSummary(summary.noise),
+      budgets: registeredBudgets.map((k) => {
+        const scores = summary.scores.flatMap(({ model, variant, scores }) =>
+          scores[k] === undefined ? [] : [{ model, variant, ...scores[k] }]
+        )
+        if (!scores.length)
+          throw new Error(`Missing restricted lab scores for ${lab}/${k}`)
+        scores.sort((a, b) => a.rank - b.rank || a.ratio - b.ratio)
+        return {
+          k,
+          headers: ["Method", "Variant", "Point rank", "MSE / MID"],
+          rows: scores.map(({ model, variant, rank, ratio }) => [
+            model,
+            variant === "frozen" ? "Frozen" : "K-shot",
+            String(rank),
+            ratio.toFixed(3),
+          ]),
+        }
+      }),
+    },
+  ]
+})
+if (restricted.length) {
+  restricted.push({
+    id: "restricted-parpi25",
+    title: "PARPI25 · Pending",
+    label: "PARPI25 · Pending",
+    group: restrictedGroup,
+    note: "Scores are pending a verified source and licence.",
+    noise: null,
+    budgets: [],
+  })
+}
+
+let publishedSupplemental = {}
+if (supplementalJson !== null) {
+  const { completed } = JSON.parse(supplementalJson)
+  const completedMethods = new Set(completed.map(({ model }) => model))
+  // The receipts contain per-lab aggregates. Import the published summary rows
+  // to retain the archive's tie handling and avoid recalculating its rankings.
+  publishedSupplemental = Object.fromEntries(
+    [
+      ["held-out-genes", "Held-out genes", "MSE / MID"],
+      ["strong-negative", "Strong-negative interactions", "Median AUROC"],
+    ].map(([id, title, metric]) => {
+      const section = leaderboardMarkdown
+        .split(`### ${title}\n`)[1]
+        ?.split(/^#{2,3} /m)[0]
+      const rows = [
+        ...(section ?? "").matchAll(
+          /^\| ([^|]+?) \| (\d+) \| (\d+\.\d{3}) \| (\d+) \|$/gm
+        ),
+      ].map(([, method, rank, value, labs]) => [method, rank, value, labs])
+      if (
+        !completedMethods.size ||
+        new Set(rows.map(([method]) => method)).size !==
+          completedMethods.size ||
+        rows.length !== completedMethods.size ||
+        rows.some(([method]) => !completedMethods.has(method))
+      )
+        throw new Error(`Incomplete published supplemental rows for ${title}`)
+      return [
+        id,
+        { k: 20, headers: ["Method", "Point rank", metric, "Labs"], rows },
+      ]
+    })
+  )
+} else if (sha === pinnedCommit) {
+  throw new Error("Missing published supplemental receipts")
+}
 
 // Keep the runnable examples in step with the README.
 const commands = readme
   .split(/\r?\n/)
   .map((line) => line.replace(/\s+#.*$/, "").trim())
-const install = commands.find((line) =>
-  line.startsWith("python -m pip install ")
-)
-const score = commands.find((line) => line === "opal-bench-score fewshot")
+const install = commands
+  .filter((line) => line.startsWith("python -m pip install "))
+  .join("\n")
 const submission = commands.find((line) =>
   line.startsWith("opal-bench-score fewshot --method ")
 )
-const replay = readme.match(
-  /python -m pytest -q tests\/test_reproduce_external\.py/
-)?.[0]
-if (!install || !score || !submission || !replay)
+const replay =
+  commands.find((line) =>
+    line.startsWith("python -m tools.reproduce_external_report ")
+  ) ??
+  commands.find(
+    (line) => line === "python -m pytest -q tests/test_reproduce_external.py"
+  )
+if (!install || !submission || !replay)
   throw new Error("Missing README scoring commands")
 await writeFile(new URL("public/opal-bench/CITATION.cff", root), citation)
 await writeFile(
@@ -590,11 +740,14 @@ await writeFile(
       repo,
       sha,
       release: sha === pinnedCommit ? release : null,
+      scoredCommit: sha === pinnedCommit ? scoredCommit : null,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
-      quickstart: `${install}\n${score}`,
+      quickstart: `${install}\nopal-bench-score fewshot`,
       submission,
       replay: `${install}\n${replay}`,
-      tracks: [...external.tracks, ...shipped],
+      tracks: [...external.tracks, ...shipped, ...restricted],
+      overall,
+      publishedSupplemental,
       roster: external.roster,
       registeredFootprints: external.footprints,
       footprint,

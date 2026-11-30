@@ -20,13 +20,14 @@ type Budget = {
   unscored?: string[]
   separatedPairs?: number
 }
+type Noise = { coveredUnits: number; units: number; ratio: string | null }
 type Track = {
   id: string
   title: string
   label: string
   group: string
   note: string
-  noise?: { coveredUnits: number; units: number; ratio: string } | null
+  noise?: Noise | null
   budgets: Budget[]
 }
 type Split = { id: string; label: string; budgets: Budget[] }
@@ -56,7 +57,7 @@ const registeredFootprintHeaders = [
   "Hardware",
 ]
 const apiNote =
-  "Opal-v1-API-K562 uses target MID on its source screen, HORLBECK18, and whenever the API abstains. It abstained on every SHEN26 pair."
+  "Opal-v1-API-K562 uses MID for its frozen prediction whenever the API abstains, including on its source screen, HORLBECK18. The API returned 849 estimates across 213,776 shipped non-source development rows and abstained on every SHEN26 pair. At positive k, shared calibration can adjust the MID fallback."
 const apiUnseenNote =
   "Its unseen-gene scores count the checkpoint's training genes as seen and exclude HORLBECK18."
 const supplementalTracks = [
@@ -96,6 +97,23 @@ const supplementalTracks = [
 ] as const
 type SupplementalKind = (typeof supplementalTracks)[number]["id"]
 
+const publishedSupplementalViews = [
+  {
+    id: "held-out-genes",
+    label: "Held-out genes",
+    description:
+      "Both held-out genes are excluded from in-lab training and calibration. The Opal checkpoint has no verified fold-specific training roster, so this task uses MID fallback with the eligible k-shot correction.",
+  },
+  {
+    id: "strong-negative",
+    label: "Strong-negative interactions",
+    description:
+      "Methods rank strong-negative interactions by ADD minus predicted growth. The table reports median AUROC across labs.",
+  },
+] as const
+type PublishedSupplementalKind =
+  (typeof publishedSupplementalViews)[number]["id"]
+
 function ResultsTable({
   budget,
   title,
@@ -107,7 +125,13 @@ function ResultsTable({
   footprint?: Footprint
   id?: string
 }) {
-  const rows = budget.rows.map(([method, ...scores]) => {
+  const methodIndex = Math.max(0, budget.headers.indexOf("Method"))
+  const rowQualifier = budget.headers.findIndex(
+    (header) => header === "Variant" || header === "Task"
+  )
+  const variantIndex = budget.headers.indexOf("Variant")
+  const rows = budget.rows.map((cells) => {
+    const method = cells[methodIndex]
     const name = method.replace(/\s+[¹²³]+$/u, "")
     const profile =
       footprint && Object.hasOwn(footprint.methods, name)
@@ -117,7 +141,7 @@ function ResultsTable({
       footprint && Object.hasOwn(footprint.reportedParams, name)
         ? footprint.reportedParams[name]
         : undefined
-    return { method, scores, profile, reported }
+    return { method, cells, profile, reported }
   })
   const columns = footprintHeaders
     .map((header, index) => ({ header, index }))
@@ -125,10 +149,6 @@ function ResultsTable({
       rows.some(({ profile, reported }) => profile || (index === 0 && reported))
     )
   const headers = [...budget.headers, ...columns.map(({ header }) => header)]
-  const rowQualifier = budget.headers.findIndex(
-    (header) => header === "Variant" || header === "Task"
-  )
-  const variantIndex = budget.headers.indexOf("Variant")
 
   return (
     <div className="relative left-1/2 mt-4 w-[calc(100vw-40px)] max-w-[1080px] -translate-x-1/2 sm:w-[calc(100vw-48px)]">
@@ -157,28 +177,36 @@ function ResultsTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map(({ method, scores, profile, reported }) => (
+          {rows.map(({ method, cells, profile, reported }) => (
             <TableRow
               key={
-                rowQualifier > 0
-                  ? `${method}:${scores[rowQualifier - 1]}`
-                  : method
+                rowQualifier >= 0 ? `${method}:${cells[rowQualifier]}` : method
               }
               className={
                 method === "MID" &&
-                (variantIndex < 0 || scores[variantIndex - 1] === "Frozen")
+                (variantIndex < 0 || cells[variantIndex] === "Frozen")
                   ? "border-b bg-muted"
                   : "border-b"
               }
             >
-              <TableHead scope="row" className="py-3 pr-3 pl-1 font-normal">
-                {method}
-              </TableHead>
-              {scores.map((cell, index) => (
-                <TableCell key={headers[index + 1]} className="px-3 py-3">
-                  {cell}
-                </TableCell>
-              ))}
+              {cells.map((cell, index) =>
+                index === methodIndex ? (
+                  <TableHead
+                    key={headers[index]}
+                    scope="row"
+                    className="px-3 py-3 font-normal first:pl-1"
+                  >
+                    {cell}
+                  </TableHead>
+                ) : (
+                  <TableCell
+                    key={headers[index]}
+                    className="px-3 py-3 first:pl-1"
+                  >
+                    {cell}
+                  </TableCell>
+                )
+              )}
               {columns.map(({ header, index }) => (
                 <TableCell
                   key={header}
@@ -251,14 +279,12 @@ function LeaderboardResults({
   footprint,
   empty,
   unseen = false,
-  showApiNote = true,
 }: {
   title: string
   budget?: Budget
   footprint?: Footprint
   empty?: string
   unseen?: boolean
-  showApiNote?: boolean
 }) {
   const scored = budget?.rows.length ?? 0
   const entry = budget?.headers.includes("Variant")
@@ -277,12 +303,87 @@ function LeaderboardResults({
       {scored > 0 && budget && (
         <ResultsTable budget={budget} title={title} footprint={footprint} />
       )}
-      {hasApi && showApiNote && (
+      {hasApi && (
         <p className="mt-4 text-base text-muted-foreground">
           {apiNote}
           {unseen && ` ${apiUnseenNote}`}
         </p>
       )}
+    </>
+  )
+}
+
+function ReplicateNoise({
+  noise,
+  label,
+}: {
+  noise?: Noise | null
+  label?: string
+}) {
+  return (
+    <p className="mt-2 text-base text-muted-foreground">
+      {label && `${label}. `}
+      {noise?.ratio != null
+        ? `Replicate MSE / MID at k = 0 was ${noise.ratio} over ${noise.coveredUnits} of ${noise.units} units.`
+        : `Replicate noise estimate unavailable${noise ? ` (${noise.coveredUnits} of ${noise.units} units covered)` : ""}.`}
+    </p>
+  )
+}
+
+function OverallResults({
+  rows,
+  tracks,
+  formulaUrl,
+}: {
+  rows: string[][]
+  tracks: Track[]
+  formulaUrl: string
+}) {
+  return (
+    <>
+      <h3 className="mt-5 text-lg">Overall score</h3>
+      <p className="mt-2">
+        The score gives equal weight to k-shot MSE / MID at k = 5, 10, 20 and 50
+        on each of the two holdouts, locked test and retrospective SHEN26. A
+        method needs all eight ratios to receive a rank.
+      </p>
+      <p className="mt-3 text-base">
+        <a href={formulaUrl} className="underline">
+          <code>
+            Score = 100 / geometric mean of the eight MSE / MID ratios
+          </code>
+        </a>
+      </p>
+      <p className="mt-3">
+        Higher scores are better. Each holdout column shows its geometric mean
+        across the four budgets. Equal displayed scores share a rank.
+      </p>
+      <p className="mt-3">
+        The archive defined this formula after the registered round. No method
+        pair reached Holm-adjusted significance on either holdout at any
+        individual budget.
+      </p>
+      {tracks
+        .filter(
+          ({ id }) => id === "registered-test" || id === "registered-fresh"
+        )
+        .map(({ id, label, noise }) => (
+          <ReplicateNoise key={id} label={label} noise={noise} />
+        ))}
+      <ResultsTable
+        title="Overall score"
+        budget={{
+          headers: [
+            "Rank",
+            "Method",
+            "Opal-Bench score ↑",
+            "Locked test MSE / MID ↓",
+            "Retrospective SHEN26 MSE / MID ↓",
+          ],
+          rows,
+        }}
+      />
+      <p className="mt-4 text-base text-muted-foreground">{apiNote}</p>
     </>
   )
 }
@@ -302,6 +403,7 @@ function FewShotResults({
       {track.note && (
         <p className="mt-2 text-base text-muted-foreground">{track.note}</p>
       )}
+      <ReplicateNoise noise={track.noise} />
       <LeaderboardResults
         title={track.title}
         budget={budget}
@@ -351,19 +453,7 @@ function ComparisonResults({
           across 17 labs.
         </p>
       )}
-      {track.noise && (
-        <p className="mt-2 text-base text-muted-foreground">
-          Replicate noise was {track.noise.ratio} of MID error across the{" "}
-          {track.noise.coveredUnits} of {track.noise.units} units with matching
-          replicate data.
-        </p>
-      )}
-      {track.id === "registered-fresh" && (
-        <p className="mt-2 text-base text-muted-foreground">
-          Opal-v1-API-K562 abstained on every SHEN26 pair. Its zero-shot score
-          of 1.000 comes entirely from MID fallback.
-        </p>
-      )}
+      <ReplicateNoise noise={track.noise} />
       {track.id === "pilot-dev" && (
         <p className="mt-2 text-base text-muted-foreground">
           The pilot used the shipped development folds for both model selection
@@ -402,11 +492,7 @@ function ComparisonResults({
           Score unavailable at this budget for {budget.unavailable?.join(", ")}.
         </p>
       )}
-      <LeaderboardResults
-        title={track.title}
-        budget={budget}
-        showApiNote={false}
-      />
+      <LeaderboardResults title={track.title} budget={budget} />
     </>
   )
 }
@@ -460,17 +546,25 @@ function selectBudget(budgets: Budget[], k: number) {
 
 export function OpalLeaderboard({
   tracks,
+  overall,
+  formulaUrl,
   footprint,
   roster,
   registeredFootprints,
   supplemental,
+  publishedSupplemental,
+  supplementalProtocolUrl,
   prospectiveProtocol,
 }: {
   tracks: Track[]
+  overall: string[][]
+  formulaUrl: string
   footprint: Footprint
   roster: string[][]
   registeredFootprints: { trackId: string; rows: string[][] }[]
   supplemental: Record<Exclude<SupplementalKind, "prospective">, Split[]>
+  publishedSupplemental: Partial<Record<PublishedSupplementalKind, Budget>>
+  supplementalProtocolUrl: string
   prospectiveProtocol?: ReactNode
 }) {
   const [trackId, setTrackId] = useState("registered-test")
@@ -500,18 +594,28 @@ export function OpalLeaderboard({
   )
   const fewShotGroups = [...new Set(tracks.map((item) => item.group))]
   const budget = selectBudget(budgets, k)
+  const publishedView = publishedSupplementalViews.find(
+    ({ id }) => id === trackId
+  )
+  const publishedBudget =
+    publishedView && publishedSupplemental[publishedView.id]
 
   return (
     <div className="my-8 min-w-0 text-[17px] leading-relaxed sm:text-lg">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end">
         <label className="flex min-w-0 flex-1 flex-col gap-2 font-heading text-sm">
-          Track
+          Leaderboard view
           <NativeSelect
             id="opal-track"
             className="w-full"
             value={trackId}
             onChange={(event) => changeSelection(event.target.value, splitId)}
           >
+            {overall.length > 0 && (
+              <NativeSelectOption value="overall">
+                Overall score
+              </NativeSelectOption>
+            )}
             {fewShotGroups.map((group) => (
               <optgroup key={group} label={group}>
                 {tracks
@@ -524,6 +628,13 @@ export function OpalLeaderboard({
               </optgroup>
             ))}
             <optgroup label="Supplemental tracks">
+              {publishedSupplementalViews
+                .filter(({ id }) => publishedSupplemental[id])
+                .map(({ id, label }) => (
+                  <NativeSelectOption key={id} value={id}>
+                    {label}
+                  </NativeSelectOption>
+                ))}
               {supplementalTracks.map((item) => (
                 <NativeSelectOption key={item.id} value={item.id}>
                   {item.label}
@@ -567,9 +678,16 @@ export function OpalLeaderboard({
           </label>
         )}
       </div>
+      {trackId === "overall" && (
+        <OverallResults
+          rows={overall}
+          tracks={tracks}
+          formulaUrl={formulaUrl}
+        />
+      )}
       {track &&
         budget &&
-        (track.group === "Shipped few-shot" ? (
+        (track.id.startsWith("shipped-") ? (
           <FewShotResults track={track} budget={budget} footprint={footprint} />
         ) : (
           <ComparisonResults
@@ -581,6 +699,34 @@ export function OpalLeaderboard({
             }
           />
         ))}
+      {track && !budget && (
+        <>
+          <h3 className="mt-5 text-lg">{track.title}</h3>
+          <p className="mt-2">{track.note}</p>
+          <ReplicateNoise noise={track.noise} />
+        </>
+      )}
+      {publishedView && publishedBudget && (
+        <>
+          <h3 className="mt-5 text-lg">
+            {publishedView.label} · k = {publishedBudget.k}
+          </h3>
+          <p className="mt-2">
+            This supplemental evaluation uses the frozen registered
+            configurations on rebuilt development with 20 calibration pairs per{" "}
+            {publishedView.id === "held-out-genes" ? "fold" : "lab"}.{" "}
+            {publishedView.description}{" "}
+            <a href={supplementalProtocolUrl} className="underline">
+              Supplemental protocol
+            </a>
+          </p>
+          <ReplicateNoise />
+          <LeaderboardResults
+            title={publishedView.label}
+            budget={publishedBudget}
+          />
+        </>
+      )}
       {details && (
         <SupplementalResults
           details={details}
@@ -602,7 +748,7 @@ export function OpalLeaderboard({
               "Shipped pilot",
               "Registered development",
               "Registered locked test",
-              "Registered SHEN26",
+              "Retrospective SHEN26",
             ],
             rows: roster,
           }}

@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 }
 
 export default function OpalBench() {
-  const source = `${data.repo}/blob/${data.sha ?? "main"}`
+  const sourceRef = data.release ?? data.sha ?? "main"
+  const source = `${data.repo}/blob/${sourceRef}`
   const leaderboard = `${source}/leaderboard/LEADERBOARD.md`
 
   return (
@@ -26,7 +27,7 @@ export default function OpalBench() {
         <p className="mt-5 text-lg leading-relaxed">{data.tagline}</p>
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3 font-heading text-sm">
           <a
-            href={data.repo}
+            href={`${data.repo}/tree/${sourceRef}`}
             className="inline-flex items-center gap-1 underline"
           >
             Code on GitHub{" "}
@@ -62,16 +63,24 @@ export default function OpalBench() {
             />
           </a>
         </div>
-        <p className="mt-5 flex flex-wrap gap-x-3 font-heading text-xs text-muted-foreground">
-          {data.release && (
-            <a
-              href={`${data.repo}/releases/tag/${data.release}`}
-              className="underline"
-            >
-              Release {data.release}
-            </a>
-          )}
-          {data.sha ? (
+        <p className="mt-5 font-heading text-xs text-muted-foreground">
+          {data.release && data.sha && data.scoredCommit ? (
+            <>
+              <a
+                href={`${data.repo}/releases/tag/${data.release}`}
+                className="underline"
+              >
+                Release {data.release} ({data.sha.slice(0, 7)})
+              </a>
+              {"; scored code "}
+              <a
+                href={`${data.repo}/commit/${data.scoredCommit}`}
+                className="underline"
+              >
+                {data.scoredCommit}
+              </a>
+            </>
+          ) : data.sha ? (
             <a href={`${data.repo}/commit/${data.sha}`} className="underline">
               Source commit {data.sha.slice(0, 7)}
             </a>
@@ -109,34 +118,34 @@ export default function OpalBench() {
       <section id="leaderboard" className="mt-10 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Leaderboard</h2>
         <p>
-          The registered retrospective compares 24 methods for held-out-lab
-          transfer. Scores report mean squared error relative to fixed MID, a
-          baseline built from the single-gene scores. Lower is better, and each
-          lab gets equal weight.
+          The registered round compares 24 methods across 17 rebuilt development
+          labs, a four-lab locked test, and retrospective SHEN26. Each track
+          uses k = 0, 5, 10, 20, and 50.
         </p>
         <details className="mt-5 border-y py-3">
           <summary className="cursor-pointer font-heading text-sm">
             Registered cohorts, scoring, and disclosures
           </summary>
           <p className="mt-4">
-            The round used 17 rebuilt development labs, a four-lab locked test
-            with 31 units, and two SHEN26 units from one lab. The team excluded
-            ABBVIE25 because it couldn&apos;t verify the original counts. The
-            rebuild uses singles and controls to normalize scores. Genes, pairs,
-            and cell lines can recur across labs.
+            The locked test has 31 units. Retrospective SHEN26 has two units
+            from one lab. The team excluded ABBVIE25 because it couldn&apos;t
+            verify the original counts. The rebuild uses singles and controls to
+            normalize scores. Genes, pairs, and cell lines can recur across
+            labs.
           </p>
           <p className="mt-4">
-            Frozen variants skip target calibration. K-shot variants use the
-            assigned measured pairs, which the scorer excludes from evaluation.
-            Point ranks follow the score order. Indistinguishable means the
-            Holm-adjusted paired lab test did not separate the row from the
-            point leader.
+            Per-budget tables report mean squared error relative to fixed MID, a
+            baseline built from single-gene scores. Lower MSE / MID is better,
+            and each lab gets equal weight. Frozen variants skip target
+            calibration. K-shot variants use the assigned measured pairs, which
+            the scorer excludes from evaluation. Point ranks follow the score
+            order. Indistinguishable means the Holm-adjusted paired lab test did
+            not separate the row from the point leader.
           </p>
           <p className="mt-4">
             The Tiny Intelligence Lab built both Opal and the benchmark and had
             already seen all the public tracks. Each registered holdout had one
-            retrospective attempt, and neither produced a Holm-significant
-            method pair. The separate{" "}
+            retrospective attempt. The separate{" "}
             <a href={`${source}/PROSPECTIVE.md`} className="underline">
               prospective protocol
             </a>{" "}
@@ -146,7 +155,7 @@ export default function OpalBench() {
         </details>
         <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-heading text-sm">
           <a
-            href={`${leaderboard}#external-model-comparison`}
+            href={`${leaderboard}#registered-external-comparison`}
             className="underline"
           >
             Scoring details
@@ -164,7 +173,7 @@ export default function OpalBench() {
             Cross-track rank agreement
           </a>
           <a
-            href={`${data.repo}/tree/${data.sha ?? "main"}/src/external`}
+            href={`${data.repo}/tree/${sourceRef}/src/external`}
             className="underline"
           >
             Model cards
@@ -178,10 +187,14 @@ export default function OpalBench() {
         </div>
         <OpalLeaderboard
           tracks={data.tracks}
+          overall={data.overall}
+          formulaUrl={`${source}/tools/external_report.py`}
           footprint={data.footprint}
           roster={data.roster}
           registeredFootprints={data.registeredFootprints}
           supplemental={data.supplemental}
+          publishedSupplemental={data.publishedSupplemental}
+          supplementalProtocolUrl={`${source}/leaderboard/supplemental-registration.json`}
           prospectiveProtocol={
             data.prospective ? (
               <ArticleBody body={data.prospective} />
@@ -193,13 +206,10 @@ export default function OpalBench() {
         <h2 className="mb-5 text-[22px] leading-snug">Run it locally</h2>
         <p className="mb-6">
           Clone Opal-Bench, check out the{" "}
-          <a
-            href={`${data.repo}/commit/${data.sha ?? "main"}`}
-            className="underline"
-          >
-            source revision
+          <a href={`${data.repo}/tree/${sourceRef}`} className="underline">
+            published source revision
           </a>
-          , and create an environment with Python 3.10 or newer. See the{" "}
+          , and use Python 3.14.0 to match the published environment. See the{" "}
           <a href={`${source}/README.md#install`} className="underline">
             setup instructions
           </a>{" "}
