@@ -567,7 +567,9 @@ export function OpalLeaderboard({
   supplementalProtocolUrl: string
   prospectiveProtocol?: ReactNode
 }) {
-  const [trackId, setTrackId] = useState("registered-test")
+  const [trackId, setTrackId] = useState(
+    overall.length > 0 ? "overall" : "registered-test"
+  )
   const [splitId, setSplitId] = useState("test")
   const [k, setK] = useState(50)
   const supplementalSplits = { ...supplemental, prospective: [] }

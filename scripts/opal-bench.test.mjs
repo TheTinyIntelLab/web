@@ -30,11 +30,11 @@ function renderLeaderboard(view, overall = data.overall) {
     const exports = {}
     new Function("require", "exports", outputText)((id) => {
       if (id.startsWith("@/")) return loadComponent(`${id.slice(2)}.tsx`)
-      if (id === "react" && path === "components/opal-leaderboard.tsx")
+      if (view && id === "react" && path === "components/opal-leaderboard.tsx")
         return {
           ...React,
           useState: (initial) =>
-            React.useState(initial === "registered-test" ? view : initial),
+            React.useState(initial === "overall" ? view : initial),
         }
       return require(id)
     }, exports)
@@ -65,16 +65,20 @@ test("the generated data and citation come from the v1.3.0 release pin", () => {
   )
 })
 
-test("Overall score is in the leaderboard dropdown and has no budget filter", () => {
+test("Overall score is selected by default and has no budget filter", () => {
   const locked = renderLeaderboard("registered-test")
   assert.match(
     locked,
     /<option [^>]*value="overall"[^>]*>Overall score<\/option>/
   )
   assert.match(locked, /<select [^>]*id="opal-budget"/)
+  assert.match(
+    locked,
+    /<option [^>]*value="50"[^>]*selected=""[^>]*>50<\/option>/
+  )
   assert.doesNotMatch(locked, /geometric mean of the eight/)
 
-  const overall = renderLeaderboard("overall")
+  const overall = renderLeaderboard()
   assert.match(overall, /<option [^>]*selected=""[^>]*>Overall score<\/option>/)
   assert.doesNotMatch(overall, /id="opal-(budget|split)"/)
   assert.match(overall, /geometric mean of the eight MSE \/ MID ratios/)
