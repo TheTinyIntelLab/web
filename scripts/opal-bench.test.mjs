@@ -52,10 +52,10 @@ function renderLeaderboard(view, overall = data.overall) {
   )
 }
 
-test("the generated data and citation come from the v1.3.0 release pin", () => {
-  assert.equal(data.release, "v1.3.0")
-  assert.equal(data.sha, "3b6c9a9a3f130935553fccc49e09dd131a8f4906")
-  assert.equal(data.scoredCommit, "5d8c1eb")
+test("the generated results come from the v1.4.0 release pin", () => {
+  assert.equal(data.release, "v1.4.0")
+  assert.equal(data.sha, "4b6f93a253a3e43764d964ae85f747d4e3b24a57")
+  // The tagged release still ships the original citation metadata.
   assert.match(
     readFileSync(
       new URL("../public/opal-bench/CITATION.cff", import.meta.url),
@@ -65,11 +65,11 @@ test("the generated data and citation come from the v1.3.0 release pin", () => {
   )
 })
 
-test("Overall score is selected by default and has no budget filter", () => {
+test("adapted Overall is the default and both Overall boards have no budget filter", () => {
   const locked = renderLeaderboard("registered-test")
   assert.match(
     locked,
-    /<option [^>]*value="overall"[^>]*>Overall score<\/option>/
+    /<option [^>]*value="overall"[^>]*>Adapted Overall<\/option>/
   )
   assert.match(locked, /<select [^>]*id="opal-budget"/)
   assert.match(
@@ -79,26 +79,48 @@ test("Overall score is selected by default and has no budget filter", () => {
   assert.doesNotMatch(locked, /geometric mean of the eight/)
 
   const overall = renderLeaderboard()
-  assert.match(overall, /<option [^>]*selected=""[^>]*>Overall score<\/option>/)
+  assert.match(
+    overall,
+    /<option [^>]*selected=""[^>]*>Adapted Overall<\/option>/
+  )
   assert.doesNotMatch(overall, /id="opal-(budget|split)"/)
   assert.match(overall, /geometric mean of the eight MSE \/ MID ratios/)
-  assert.match(overall, /\/blob\/v1\.3\.0\/tools\/external_report\.py"/)
-  assert.match(overall, /123\.215<\/td>.*0\.589<\/td>.*1\.119<\/td>/)
-  assert.equal(data.overall.length, 24)
-  assert.deepEqual(data.overall[0], ["1", "ADD", "123.215", "0.589", "1.119"])
-  assert.deepEqual(data.overall.at(-1), [
-    "24",
-    "GEARS-fitness",
-    "66.982",
-    "1.596",
-    "1.396",
-  ])
+  assert.match(overall, /\/blob\/v1\.4\.0\/tools\/external_report\.py"/)
+  assert.match(
+    overall,
+    /126\.757<\/td>.*0\.556<\/td>.*1\.119<\/td>.*350\.35<\/td>.*9\.66<\/td>/
+  )
+  assert.doesNotMatch(overall, /123\.215/)
+  assert.equal(data.overall.length, 25)
+  assert.deepEqual(data.overall[0], ["1", "ADD", "126.757", "0.556", "1.119"])
+  assert.equal(
+    data.overall.find(([, method]) => method === "SCimilarity-ridge")[0],
+    "19"
+  )
+
+  const zeroShot = renderLeaderboard("zero-shot")
+  assert.match(
+    zeroShot,
+    /<option [^>]*selected=""[^>]*>Zero-shot Overall<\/option>/
+  )
+  assert.doesNotMatch(zeroShot, /id="opal-(budget|split)"/)
+  assert.deepEqual(
+    data.zeroShot.slice(0, 2).map((row) => row.slice(0, 3)),
+    [
+      ["1", "NetProp", "100.000"],
+      ["1", "MID", "100.000"],
+    ]
+  )
+  assert.equal(
+    data.zeroShot.find(([, method]) => method === "SCimilarity-ridge")[0],
+    "11"
+  )
 })
 
 test("the overall table renders shared ranks as supplied", () => {
   const markup = renderLeaderboard("overall", [
-    ["1", "First method", "123.215", "0.589", "1.119"],
-    ["1", "Second method", "123.215", "0.590", "1.118"],
+    ["1", "First method", "123.456", "0.589", "1.119"],
+    ["1", "Second method", "123.456", "0.590", "1.118"],
     ["3", "Third method", "122.780", "0.598", "1.110"],
   ])
   assert.deepEqual(
@@ -127,8 +149,10 @@ test("historical, restricted, and supplemental views retain their published scop
     ratio: null,
   })
   assert.equal(track("restricted-abbvie25").label, "ABBVIE25 · Exploratory")
-  assert.equal(track("restricted-parpi25").label, "PARPI25 · Pending")
+  assert.equal(track("restricted-parpi25").label, "PARPI25 · Unscored")
   assert.deepEqual(track("restricted-parpi25").budgets, [])
+  assert.equal(data.unscored.PARPI25, "Source and licence unverified")
+  assert.match(data.unscored.CellGemma, /CUDA error/)
   const heldOut = data.publishedSupplemental["held-out-genes"]
   const strongNegative = data.publishedSupplemental["strong-negative"]
   assert.equal(heldOut.k, 20)
@@ -156,52 +180,50 @@ test("registered locked test preserves published ties and calibrated ranks", () 
     [
       ["MID", "Frozen", "1", "1.000"],
       ["NetProp", "Frozen", "1", "1.000"],
-      ["Opal-v1-API-K562", "Frozen", "3", "1.064"],
+      ["Opal-v1-API-K562", "Frozen", "3", "1.065"],
     ]
   )
   assert.deepEqual(zero.unavailable, ["FS_LIN5_lam"])
 
   const calibrated = budget("registered-test", 50)
-  assert.deepEqual(calibrated.rows[0].slice(0, 4), [
-    "ADD",
-    "K-shot",
-    "1",
-    "0.445",
-  ])
-  assert.deepEqual(
-    calibrated.rows.find(
-      ([method, variant]) =>
-        method === "Opal-v1-API-K562" && variant === "K-shot"
-    ),
-    [
-      "Opal-v1-API-K562",
-      "K-shot",
-      "10",
-      "0.493",
-      "0.240–0.793",
-      "Indistinguishable",
-    ]
-  )
+  assert.deepEqual(calibrated.rows[0].slice(0, 3), ["ADD", "1", "0.435"])
+  const adapted = renderLeaderboard("registered-test")
+  assert.doesNotMatch(adapted, /<option [^>]*value="0"/)
+  const frozen = renderLeaderboard("zero-registered-test")
+  assert.doesNotMatch(frozen, /id="opal-budget"/)
+  assert.match(frozen, /Locked test · k = 0/)
 })
 
-test("holdouts preserve zero-shot fallback score and report no separated pairs", () => {
+test("track rows expose the published Holm p-value and replay footprint", () => {
   const row = budget("registered-fresh", 0).rows.find(
     ([method]) => method === "Opal-v1-API-K562"
   )
-  assert.deepEqual(row, [
+  assert.deepEqual(row.slice(0, 6), [
     "Opal-v1-API-K562",
     "Frozen",
     "1",
     "1.000",
     "1.000–1.000",
-    "Indistinguishable",
+    "1",
   ])
-  for (const id of ["registered-test", "registered-fresh"]) {
-    assert.ok(
-      track(id).budgets.every(({ separatedPairs }) => separatedPairs === 0)
-    )
-  }
-  assert.equal(budget("registered-dev", 50).separatedPairs, 381)
+  assert.deepEqual(budget("registered-test", 50).rows[0].slice(-2), [
+    "350.35",
+    "8.28",
+  ])
+  assert.equal(
+    budget("registered-dev", 5).rows.find(
+      ([method]) => method === "SCimilarity-ridge"
+    )[4],
+    "0.0088500977"
+  )
+  assert.match(
+    renderLeaderboard("technology-test-paired-cas9"),
+    /Locked test · paired Cas9/
+  )
+  assert.match(
+    renderLeaderboard("stratum-fresh-unknown"),
+    /Retrospective SHEN26 · unknown/
+  )
 })
 
 test("each cohort keeps its own budgets and the registered roster has a footprint per track", () => {
@@ -225,7 +247,7 @@ test("each cohort keeps its own budgets and the registered roster has a footprin
     [0, 5, 20]
   )
   const methods = data.roster.map(([method]) => method)
-  assert.equal(new Set(methods).size, 24)
+  assert.equal(new Set(methods).size, 25)
   assert.equal(data.registeredFootprints.length, 3)
   for (const { rows } of data.registeredFootprints) {
     assert.deepEqual(

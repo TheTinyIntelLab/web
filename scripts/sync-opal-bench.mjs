@@ -3,9 +3,8 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.3.0"
-const pinnedCommit = "3b6c9a9a3f130935553fccc49e09dd131a8f4906"
-const scoredCommit = "5d8c1eb"
+const release = "v1.4.0"
+const pinnedCommit = "4b6f93a253a3e43764d964ae85f747d4e3b24a57"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -100,7 +99,87 @@ function noiseSummary(noise) {
   }
 }
 
-function externalSummary(report, audit) {
+function comparisonBudget(
+  table,
+  k,
+  { variants = false, profiles, methods = [] } = {}
+) {
+  const [leader] = table.scores
+  const leaderPValues = new Map()
+  for (const { a, b, a_variant, b_variant, p_holm } of table.comparisons) {
+    if (!fraction(p_holm)) throw new Error(`Invalid Holm p-value at k = ${k}`)
+    if (a === leader.model && a_variant === leader.variant)
+      leaderPValues.set(JSON.stringify([b, b_variant]), p_holm)
+    if (b === leader.model && b_variant === leader.variant)
+      leaderPValues.set(JSON.stringify([a, a_variant]), p_holm)
+  }
+
+  return {
+    k,
+    headers: [
+      "Method",
+      ...(variants ? ["Variant"] : []),
+      "Point rank",
+      "MSE / MID",
+      "95% CI",
+      "Holm p vs. leader",
+      ...(profiles ? ["Peak RAM (MiB)", "CPU seconds"] : []),
+    ],
+    rows: table.scores.map(
+      ({ model, variant, rank, ratio, interval }, index) => {
+        const method = model.replace(/ \+ k-shot$/, "")
+        if (
+          !method ||
+          (variants && !["frozen", "k-shot"].includes(variant)) ||
+          !count(rank) ||
+          rank === 0 ||
+          !nonnegative(ratio) ||
+          (interval !== null &&
+            (!Array.isArray(interval) ||
+              interval.length !== 2 ||
+              !interval.every(nonnegative) ||
+              interval[0] > interval[1]))
+        )
+          throw new Error(`Invalid comparison score at k = ${k} for ${model}`)
+        const p = leaderPValues.get(JSON.stringify([model, variant]))
+        const resource = profiles?.[method]
+        return [
+          method,
+          ...(variants ? [variant === "frozen" ? "Frozen" : "K-shot"] : []),
+          String(rank),
+          ratio.toFixed(3),
+          interval
+            ? interval.map((bound) => bound.toFixed(3)).join("–")
+            : "Unavailable",
+          index === 0
+            ? "Point leader"
+            : p === undefined
+              ? "Unavailable"
+              : String(Number(p.toPrecision(8))),
+          ...(profiles
+            ? [
+                resource?.peak_ram_mib.toFixed(2) ?? "Unavailable",
+                resource?.cpu_s.toFixed(2) ?? "Unavailable",
+              ]
+            : []),
+        ]
+      }
+    ),
+    unavailable: [
+      ...new Set([
+        ...methods.filter(
+          (method) =>
+            !table.scores.some(
+              ({ model }) => model.replace(/ \+ k-shot$/, "") === method
+            )
+        ),
+        ...table.omitted_incomplete,
+      ]),
+    ],
+  }
+}
+
+function externalSummary(report, audit, correction) {
   const roster = Object.entries(report.model_status).map(([method, status]) => [
     method,
     status.pilot,
@@ -108,7 +187,7 @@ function externalSummary(report, audit) {
     status.test,
     status.fresh,
   ])
-  if (roster.length !== 24 || roster.some((row) => row.some((cell) => !cell)))
+  if (!roster.length || roster.some((row) => row.some((cell) => !cell)))
     throw new Error("Invalid external method roster or run status")
 
   const cohorts = [
@@ -134,7 +213,14 @@ function externalSummary(report, audit) {
   ]
   const tracks = cohorts.flatMap(([cohort, group, splits]) =>
     splits.map(([split, label]) => {
-      const tables = Object.entries(report[cohort])
+      const source =
+        cohort === "registered" && correction
+          ? {
+              [`${split}/0`]: report.registered[`${split}/0`],
+              ...correction.adapted_tables,
+            }
+          : report[cohort]
+      const tables = Object.entries(source)
         .filter(([key]) => key.startsWith(`${split}/`))
         .map(([key, table]) => [Number(key.split("/")[1]), table])
         .sort(([a], [b]) => a - b)
@@ -157,7 +243,9 @@ function externalSummary(report, audit) {
 
       const noise =
         cohort === "registered"
-          ? audit.registered_noise_vs_mid[split]
+          ? (report.registered_noise_vs_mid ?? audit.registered_noise_vs_mid)[
+              split
+            ]
           : undefined
       if (noise && noise.units !== units)
         throw new Error(`Registered noise coverage does not match ${split}`)
@@ -169,70 +257,17 @@ function externalSummary(report, audit) {
           !table.scores.length
         )
           throw new Error(`Invalid score cohort at ${cohort}/${split}/${k}`)
-        const variants = cohort !== "historical"
-        const headers = [
-          "Method",
-          ...(variants ? ["Variant"] : []),
-          "Point rank",
-          "MSE / MID",
-          "95% CI",
-          "vs point leader (Holm)",
-        ]
-        const rows = table.scores.map((score, index) => {
-          const { model, variant, rank, ratio, interval, tied_with_leader } =
-            score
-          if (
-            !model ||
-            (variants && !["frozen", "k-shot"].includes(variant)) ||
-            !count(rank) ||
-            rank === 0 ||
-            !nonnegative(ratio) ||
-            (interval !== null &&
-              (!Array.isArray(interval) ||
-                interval.length !== 2 ||
-                !interval.every(nonnegative) ||
-                interval[0] > interval[1])) ||
-            typeof tied_with_leader !== "boolean"
-          )
-            throw new Error(
-              `Invalid score at ${cohort}/${split}/${k} for ${model}`
-            )
-
-          return [
-            model,
-            ...(variants ? [variant === "frozen" ? "Frozen" : "K-shot"] : []),
-            String(rank),
-            ratio.toFixed(3),
-            interval
-              ? interval.map((bound) => bound.toFixed(3)).join("–")
-              : "Unavailable",
-            index === 0
-              ? "Point leader"
-              : tied_with_leader
-                ? "Indistinguishable"
-                : "Separated",
-          ]
+        return comparisonBudget(table, k, {
+          variants:
+            cohort !== "historical" &&
+            !(correction && cohort === "registered" && k > 0),
+          profiles:
+            cohort === "registered" && correction
+              ? report.registered_footprints[split]
+              : undefined,
+          methods:
+            cohort !== "historical" ? roster.map(([method]) => method) : [],
         })
-        const unavailable = variants
-          ? roster
-              .map(([method]) => method)
-              .filter(
-                (method) =>
-                  !table.scores.some((score) => score.model === method)
-              )
-          : []
-        const separatedPairs = table.comparisons.filter(
-          ({ p_holm }) => p_holm < 0.05
-        ).length
-        return {
-          k,
-          headers,
-          rows,
-          separatedPairs,
-          unavailable: [
-            ...new Set([...unavailable, ...table.omitted_incomplete]),
-          ],
-        }
       })
 
       return {
@@ -263,9 +298,7 @@ function externalSummary(report, audit) {
           threads,
         } = profile
         if (
-          ![params, calibration_params, embedding_input_bytes, threads].every(
-            count
-          ) ||
+          ![params, calibration_params, embedding_input_bytes].every(count) ||
           ![peak_ram_mib, training_cpu_s, inference_cpu_s_per_1000].every(
             nonnegative
           ) ||
@@ -280,7 +313,7 @@ function externalSummary(report, audit) {
           peak_ram_mib.toFixed(2),
           training_cpu_s.toFixed(5),
           inference_cpu_s_per_1000.toFixed(6),
-          `${report.hardware}, ${threads} thread${threads === 1 ? "" : "s"}`,
+          `${profile.cpu ?? report.hardware}, ${threads ?? 1} thread${(threads ?? 1) === 1 ? "" : "s"}`,
         ]
       }),
     })
@@ -580,9 +613,29 @@ if (trackJson !== null) {
 
 const report = JSON.parse(resultsJson)
 const audit = JSON.parse(auditJson)
-const external = externalSummary(report, audit)
+const correction = report.burgold_correction
+if (sha === pinnedCommit && !correction)
+  throw new Error("Missing published BURGOLD25 correction")
+const external = externalSummary(report, audit, correction)
 const overallBudgets = registeredBudgets.slice(1)
 const overallTracks = ["test", "fresh"]
+const overallFootprints = Object.fromEntries(
+  Object.keys(report.model_status).flatMap((method) => {
+    const test = correction?.footprints[`test/${method}`]
+    const fresh = correction?.footprints[`fresh/${method}`]
+    return test && fresh
+      ? [
+          [
+            method,
+            [
+              Math.max(test.peak_ram_mib, fresh.peak_ram_mib).toFixed(2),
+              (test.cpu_s + fresh.cpu_s).toFixed(2),
+            ],
+          ],
+        ]
+      : []
+  })
+)
 if (
   (sha === pinnedCommit || report.overall) &&
   (!report.overall?.scores?.length ||
@@ -615,6 +668,43 @@ const overall =
       ]
     }
   ) ?? []
+
+const zeroShot =
+  correction?.zero_shot.map(({ rank, model, points, locked_test, shen26 }) => [
+    String(rank),
+    model,
+    points.toFixed(3),
+    locked_test.toFixed(3),
+    shen26.toFixed(3),
+  ]) ?? []
+
+const breakdowns = []
+for (const [kind, group, tables] of [
+  ["technology", "Screen technology", correction?.breakdowns.technology],
+  ["comparison", "Knockout and CRISPRi", correction?.breakdowns.comparison],
+  ["stratum", "Variance strata", correction?.breakdowns.stratum],
+]) {
+  const views = new Map()
+  for (const table of tables ?? []) {
+    const { track, k, group: cohort, labs, units } = table
+    const id = `${kind}-${track}-${cohort.toLowerCase().replaceAll(" ", "-")}`
+    if (!views.has(id)) {
+      const split = external.tracks.find(
+        ({ id }) => id === `registered-${track}`
+      )
+      const label = `${split.label} · ${cohort}`
+      views.set(id, { id, label, title: label, group, budgets: [] })
+    }
+    const view = views.get(id)
+    view.budgets.push({
+      ...comparisonBudget(table, k, {
+        profiles: report.registered_footprints[track],
+      }),
+      note: `${labs} ${labs === 1 ? "lab" : "labs"} · ${units} ${units === 1 ? "unit" : "units"}.`,
+    })
+  }
+  breakdowns.push(...views.values())
+}
 
 const restrictedGroup = "Restricted-licence labs"
 const restricted = [
@@ -667,10 +757,10 @@ const restricted = [
 if (restricted.length) {
   restricted.push({
     id: "restricted-parpi25",
-    title: "PARPI25 · Pending",
-    label: "PARPI25 · Pending",
+    title: "PARPI25 · Unscored",
+    label: "PARPI25 · Unscored",
     group: restrictedGroup,
-    note: "Scores are pending a verified source and licence.",
+    note: correction?.failures.PARPI25 ?? "Source and licence unverified",
     noise: null,
     budgets: [],
   })
@@ -740,13 +830,29 @@ await writeFile(
       repo,
       sha,
       release: sha === pinnedCommit ? release : null,
-      scoredCommit: sha === pinnedCommit ? scoredCommit : null,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
       quickstart: `${install}\nopal-bench-score fewshot`,
       submission,
       replay: `${install}\n${replay}`,
-      tracks: [...external.tracks, ...shipped, ...restricted],
+      tracks: [...external.tracks, ...shipped, ...restricted, ...breakdowns],
       overall,
+      zeroShot,
+      overallFootprints,
+      unscored: correction?.failures ?? {},
+      erratum: correction
+        ? {
+            pairs: number.format(correction.audit.pairs),
+            singles: number.format(
+              correction.audit.historical_agreement.matched_singles
+            ),
+            pairCorrelation:
+              correction.audit.historical_agreement.pair_pearson.toFixed(4),
+            singleCorrelation:
+              correction.audit.historical_agreement.single_pearson.toFixed(4),
+            noiseRatio:
+              report.registered_noise_vs_mid.test.by_unit.BURGOLD25.toFixed(3),
+          }
+        : null,
       publishedSupplemental,
       roster: external.roster,
       registeredFootprints: external.footprints,
@@ -756,6 +862,8 @@ await writeFile(
     },
     null,
     2
+  ).replace(/\[\n(?:\s+"(?:[^"\\]|\\.)*"(?:,\n|\n))+\s+\]/g, (array) =>
+    array.replace(/\n\s*/g, "")
   ) + "\n"
 )
 console.log(

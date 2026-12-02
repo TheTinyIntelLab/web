@@ -64,22 +64,13 @@ export default function OpalBench() {
           </a>
         </div>
         <p className="mt-5 font-heading text-xs text-muted-foreground">
-          {data.release && data.sha && data.scoredCommit ? (
-            <>
-              <a
-                href={`${data.repo}/releases/tag/${data.release}`}
-                className="underline"
-              >
-                Release {data.release} ({data.sha.slice(0, 7)})
-              </a>
-              {"; scored code "}
-              <a
-                href={`${data.repo}/commit/${data.scoredCommit}`}
-                className="underline"
-              >
-                {data.scoredCommit}
-              </a>
-            </>
+          {data.release && data.sha ? (
+            <a
+              href={`${data.repo}/releases/tag/${data.release}`}
+              className="underline"
+            >
+              Release {data.release} ({data.sha.slice(0, 7)})
+            </a>
           ) : data.sha ? (
             <a href={`${data.repo}/commit/${data.sha}`} className="underline">
               Source commit {data.sha.slice(0, 7)}
@@ -118,29 +109,58 @@ export default function OpalBench() {
       <section id="leaderboard" className="mt-10 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Leaderboard</h2>
         <p>
-          The registered round compares 24 methods on 17 rebuilt development
-          labs, a four-lab locked test, and retrospective SHEN26. On each track,
-          methods get 0, 5, 10, 20, or 50 measured pairs for calibration.
+          The registered round compares {data.roster.length} scored methods on
+          17 rebuilt development labs, a four-lab locked test, and retrospective
+          SHEN26. The zero-shot board uses no measured pairs for calibration.
+          The adapted board uses budgets of 5, 10, 20, and 50 pairs.
         </p>
+        {data.erratum && (
+          <div className="mt-5 border-l pl-4">
+            <h3 className="text-lg">BURGOLD25 erratum</h3>
+            <p className="mt-2">
+              The 28 November locked test used three Cas9-negative HT-29
+              parental endpoints. The 2 December replay uses the Cas9-positive
+              endpoints and preserves all {data.erratum.pairs} pair keys.
+              Against the historical table, Pearson correlations are{" "}
+              {data.erratum.pairCorrelation} for pair growth and{" "}
+              {data.erratum.singleCorrelation} for {data.erratum.singles}{" "}
+              single-gene growth effects. The BURGOLD25 replicate MSE / MID
+              ratio fell from 0.057 to {data.erratum.noiseRatio}.
+            </p>
+            <p className="mt-3">
+              The correction updates locked-test scores and both Overall
+              rankings. The shipped historical scorer still uses the original
+              fixture.{" "}
+              <a href={leaderboard} className="underline">
+                Published erratum
+              </a>
+            </p>
+          </div>
+        )}
         <details className="mt-5 border-y py-3">
           <summary className="cursor-pointer font-heading text-sm">
             Registered cohorts, scoring, and disclosures
           </summary>
           <p className="mt-4">
             The locked test has 31 units, and retrospective SHEN26 has two units
-            from one lab. The team couldn&apos;t verify ABBVIE25&apos;s original
-            counts, so it left that lab out of the registered round. The rebuild
-            uses single-gene scores and controls to normalize the data. Genes,
-            pairs, and cell lines can recur across labs.
+            from one lab. All four locked-test labs and SHEN26 are Cas9 knockout
+            screens, including paired Cas9. The technology tables also cover the
+            other technologies represented in development. Variance strata use
+            independently rebuilt development lines and exclude the target lab
+            for development folds. Pairs with fewer than two reference lines are
+            in the unknown stratum.
+          </p>
+          <p className="mt-4">
+            Restricted labs have aggregate results. ABBVIE25 is exploratory and
+            uses published abundances because the original integer construct
+            counts could not be verified.
           </p>
           <p className="mt-4">
             The per-budget tables compare each method&apos;s mean squared error
             with MID, a fixed baseline built from single-gene scores. Lower
             ratios are better, and each lab gets equal weight. Frozen variants
             skip target calibration. K-shot variants calibrate on the assigned
-            pairs, and the scorer evaluates them on the remaining pairs. An
-            &quot;Indistinguishable&quot; row means the Holm-adjusted paired lab
-            test found no significant difference from the point leader.
+            pairs, and the scorer evaluates them on the remaining pairs.
           </p>
           <p className="mt-4">
             The Tiny Intelligence Lab built both Opal and the benchmark and had
@@ -185,9 +205,20 @@ export default function OpalBench() {
             Cohort and noise audit
           </a>
         </div>
+        {Object.entries(data.unscored).length > 0 && (
+          <ul className="mt-5 list-disc pl-5 text-base">
+            {Object.entries(data.unscored).map(([entry, reason]) => (
+              <li key={entry}>
+                {entry} is unscored. {reason}.
+              </li>
+            ))}
+          </ul>
+        )}
         <OpalLeaderboard
           tracks={data.tracks}
           overall={data.overall}
+          zeroShot={data.zeroShot}
+          overallFootprints={data.overallFootprints}
           formulaUrl={`${source}/tools/external_report.py`}
           footprint={data.footprint}
           roster={data.roster}

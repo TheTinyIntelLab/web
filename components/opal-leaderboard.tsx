@@ -18,7 +18,7 @@ type Budget = {
   rows: string[][]
   unavailable?: string[]
   unscored?: string[]
-  separatedPairs?: number
+  note?: string
 }
 type Noise = { coveredUnits: number; units: number; ratio: string | null }
 type Track = {
@@ -26,7 +26,7 @@ type Track = {
   title: string
   label: string
   group: string
-  note: string
+  note?: string
   noise?: Noise | null
   budgets: Budget[]
 }
@@ -169,7 +169,7 @@ function ResultsTable({
               <TableHead
                 key={header}
                 scope="col"
-                className="px-3 py-3 font-medium first:pl-0"
+                className="px-3 py-3 font-medium first:pl-0 lg:whitespace-normal"
               >
                 {header}
               </TableHead>
@@ -332,37 +332,48 @@ function ReplicateNoise({
 
 function OverallResults({
   rows,
+  zeroShot,
   tracks,
   formulaUrl,
+  footprints,
 }: {
   rows: string[][]
+  zeroShot: boolean
   tracks: Track[]
   formulaUrl: string
+  footprints: Record<string, string[]>
 }) {
+  const title = zeroShot ? "Zero-shot Overall" : "Adapted Overall"
+  const hasFootprints = Object.keys(footprints).length > 0
   return (
     <>
-      <h3 className="mt-5 text-lg">Overall score</h3>
+      <h3 className="mt-5 text-lg" aria-live="polite">
+        {title}
+      </h3>
       <p className="mt-2">
-        A method needs eight k-shot MSE / MID ratios to earn a rank. Locked test
-        and retrospective SHEN26 each contribute four, one at each of k = 5, 10,
-        20, and 50. All eight count equally.
+        {zeroShot
+          ? "The locked test and retrospective SHEN26 each contribute one MSE / MID ratio at k = 0. Both count equally."
+          : "A method needs eight k-shot MSE / MID ratios to earn a rank. The locked test and retrospective SHEN26 each contribute four, one at each of k = 5, 10, 20, and 50. All eight count equally."}
       </p>
       <p className="mt-3 text-base">
         <a href={formulaUrl} className="underline">
           <code>
-            Score = 100 / geometric mean of the eight MSE / MID ratios
+            Score = 100 / geometric mean of the {zeroShot ? "two" : "eight"} MSE
+            / MID ratios
           </code>
         </a>
       </p>
       <p className="mt-3">
-        Higher scores are better. Each holdout column shows the geometric mean
-        of its four ratios. Equal displayed scores share a rank.
+        Higher scores are better. Equal displayed scores share a rank.
+        {!zeroShot &&
+          " Each holdout column shows the geometric mean of its four ratios."}
       </p>
-      <p className="mt-3">
-        The formula came after the registered round. At every individual budget
-        on both holdouts, the Holm-adjusted tests found no significant
-        difference between any pair of methods.
-      </p>
+      {hasFootprints && (
+        <p className="mt-3 text-base text-muted-foreground">
+          Peak RAM is the higher of the two holdout measurements. CPU time is
+          their sum. Both measure the full replay across budgets.
+        </p>
+      )}
       {tracks
         .filter(
           ({ id }) => id === "registered-test" || id === "registered-fresh"
@@ -371,7 +382,7 @@ function OverallResults({
           <ReplicateNoise key={id} label={label} noise={noise} />
         ))}
       <ResultsTable
-        title="Overall score"
+        title={title}
         budget={{
           headers: [
             "Rank",
@@ -379,8 +390,14 @@ function OverallResults({
             "Opal-Bench score ↑",
             "Locked test MSE / MID ↓",
             "Retrospective SHEN26 MSE / MID ↓",
+            ...(hasFootprints ? ["Peak RAM (MiB)", "CPU seconds"] : []),
           ],
-          rows,
+          rows: hasFootprints
+            ? rows.map((row) => [
+                ...row,
+                ...(footprints[row[1]] ?? ["Unavailable", "Unavailable"]),
+              ])
+            : rows,
         }}
       />
       <p className="mt-4 text-base text-muted-foreground">{apiNote}</p>
@@ -446,25 +463,32 @@ function ComparisonResults({
       <h3 className="mt-5 text-lg" aria-live="polite">
         {track.title} · k = {budget.k}
       </h3>
-      <p className="mt-2 text-base text-muted-foreground">{track.note}</p>
-      {track.id === "registered-dev" && (
+      <p className="mt-2 text-base text-muted-foreground">
+        {budget.note ?? track.note}
+      </p>
+      {track.id.endsWith("registered-dev") && (
         <p className="mt-2 text-base text-muted-foreground">
           Development comparisons use the amended exact two-sided sign-flip test
           across 17 labs.
         </p>
       )}
-      <ReplicateNoise noise={track.noise} />
+      {"noise" in track && <ReplicateNoise noise={track.noise} />}
       {track.id === "pilot-dev" && (
         <p className="mt-2 text-base text-muted-foreground">
           The pilot used the shipped development folds for both model selection
           and reporting, with the original normalization.
         </p>
       )}
-      {budget.separatedPairs !== undefined && (
+      {budget.headers.includes("Holm p vs. leader") && (
         <p className="mt-2 text-base text-muted-foreground">
-          {budget.separatedPairs === 0
-            ? "No method pair reached Holm-adjusted significance at this budget."
-            : `${budget.separatedPairs} method ${budget.separatedPairs === 1 ? "pair reached" : "pairs reached"} Holm-adjusted significance at this budget.`}
+          Holm-adjusted p-values compare each method with the first listed
+          method using full-precision paired lab errors.
+        </p>
+      )}
+      {budget.headers.includes("CPU seconds") && (
+        <p className="mt-2 text-base text-muted-foreground">
+          Peak RAM and CPU time measure the full replay for each method and
+          track across budgets.
         </p>
       )}
       {footprintRows && (
@@ -547,6 +571,8 @@ function selectBudget(budgets: Budget[], k: number) {
 export function OpalLeaderboard({
   tracks,
   overall,
+  zeroShot,
+  overallFootprints,
   formulaUrl,
   footprint,
   roster,
@@ -558,6 +584,8 @@ export function OpalLeaderboard({
 }: {
   tracks: Track[]
   overall: string[][]
+  zeroShot: string[][]
+  overallFootprints: Record<string, string[]>
   formulaUrl: string
   footprint: Footprint
   roster: string[][]
@@ -573,8 +601,24 @@ export function OpalLeaderboard({
   const [splitId, setSplitId] = useState("test")
   const [k, setK] = useState(50)
   const supplementalSplits = { ...supplemental, prospective: [] }
+  const trackViews = tracks.flatMap((track) => {
+    if (!zeroShot.length || !track.id.startsWith("registered-")) return [track]
+    return [
+      {
+        ...track,
+        group: "Adapted tracks",
+        budgets: track.budgets.filter(({ k }) => k > 0),
+      },
+      {
+        ...track,
+        id: `zero-${track.id}`,
+        group: "Zero-shot tracks",
+        budgets: track.budgets.filter(({ k }) => k === 0),
+      },
+    ]
+  })
   function getSelection(trackId: string, splitId: string) {
-    const track = tracks.find((item) => item.id === trackId)
+    const track = trackViews.find((item) => item.id === trackId)
     const details = supplementalTracks.find((item) => item.id === trackId)
     const splits = details ? supplementalSplits[details.id] : []
     const split = splits.find((item) => item.id === splitId) ?? splits[0]
@@ -587,14 +631,14 @@ export function OpalLeaderboard({
     const budget = selectBudget(budgets, k)
     setTrackId(trackId)
     setSplitId(splitId)
-    if (budget) setK(budget.k)
+    if (budget && budgets.length > 1) setK(budget.k)
   }
 
   const { track, details, splits, split, budgets } = getSelection(
     trackId,
     splitId
   )
-  const fewShotGroups = [...new Set(tracks.map((item) => item.group))]
+  const fewShotGroups = [...new Set(trackViews.map((item) => item.group))]
   const budget = selectBudget(budgets, k)
   const publishedView = publishedSupplementalViews.find(
     ({ id }) => id === trackId
@@ -615,12 +659,17 @@ export function OpalLeaderboard({
           >
             {overall.length > 0 && (
               <NativeSelectOption value="overall">
-                Overall score
+                Adapted Overall
+              </NativeSelectOption>
+            )}
+            {zeroShot.length > 0 && (
+              <NativeSelectOption value="zero-shot">
+                Zero-shot Overall
               </NativeSelectOption>
             )}
             {fewShotGroups.map((group) => (
               <optgroup key={group} label={group}>
-                {tracks
+                {trackViews
                   .filter((item) => item.group === group)
                   .map((item) => (
                     <NativeSelectOption key={item.id} value={item.id}>
@@ -662,7 +711,7 @@ export function OpalLeaderboard({
             </NativeSelect>
           </label>
         )}
-        {budget && (
+        {budget && budgets.length > 1 && (
           <label className="flex flex-col gap-2 font-heading text-sm">
             Measured pairs, k
             <NativeSelect
@@ -680,11 +729,13 @@ export function OpalLeaderboard({
           </label>
         )}
       </div>
-      {trackId === "overall" && (
+      {(trackId === "overall" || trackId === "zero-shot") && (
         <OverallResults
-          rows={overall}
+          rows={trackId === "zero-shot" ? zeroShot : overall}
+          zeroShot={trackId === "zero-shot"}
           tracks={tracks}
           formulaUrl={formulaUrl}
+          footprints={overallFootprints}
         />
       )}
       {track &&
@@ -696,8 +747,9 @@ export function OpalLeaderboard({
             track={track}
             budget={budget}
             footprintRows={
-              registeredFootprints.find((item) => item.trackId === track.id)
-                ?.rows
+              registeredFootprints.find(
+                (item) => item.trackId === track.id.replace(/^zero-/, "")
+              )?.rows
             }
           />
         ))}
