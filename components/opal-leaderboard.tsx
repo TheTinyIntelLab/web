@@ -114,6 +114,12 @@ const publishedSupplementalViews = [
 type PublishedSupplementalKind =
   (typeof publishedSupplementalViews)[number]["id"]
 
+function methodLabel(method: string) {
+  return method === "CellGemma-A-token"
+    ? "CellGemma-A-token (embedding baseline)"
+    : method
+}
+
 function ResultsTable({
   budget,
   title,
@@ -196,7 +202,7 @@ function ResultsTable({
                     scope="row"
                     className="px-3 py-3 font-normal first:pl-1"
                   >
-                    {cell}
+                    {methodLabel(cell)}
                   </TableHead>
                 ) : (
                   <TableCell
@@ -364,7 +370,8 @@ function OverallResults({
         </a>
       </p>
       <p className="mt-3">
-        Higher scores are better. Equal displayed scores share a rank.
+        {rows.length} methods ranked. Ranks are descriptive. Higher scores are
+        better. Equal displayed scores share a rank.
         {!zeroShot &&
           " Each holdout column shows the geometric mean of its four ratios."}
       </p>
@@ -513,7 +520,8 @@ function ComparisonResults({
       )}
       {Boolean(budget.unavailable?.length) && (
         <p className="mt-3 text-base text-muted-foreground">
-          Score unavailable at this budget for {budget.unavailable?.join(", ")}.
+          Score unavailable at this budget for{" "}
+          {budget.unavailable?.map(methodLabel).join(", ")}.
         </p>
       )}
       <LeaderboardResults title={track.title} budget={budget} />

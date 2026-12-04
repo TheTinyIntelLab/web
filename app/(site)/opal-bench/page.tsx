@@ -114,6 +114,18 @@ export default function OpalBench() {
           SHEN26. The zero-shot board uses no measured pairs for calibration.
           The adapted board uses budgets of 5, 10, 20, and 50 pairs.
         </p>
+        {data.overall.some(([, method]) => method === "CellGemma-A-token") && (
+          <p className="mt-4">
+            CellGemma-A-token (embedding baseline) uses frozen CellGemma
+            gene-token embeddings and a fitted growth head. The predicted-response
+            route was withdrawn before holdout scoring. Its ranks are descriptive.
+            No holdout comparison against the corresponding MID baseline reached
+            Holm-adjusted significance.{" "}
+            <a href={`${leaderboard}#cellgemma-evaluation`} className="underline">
+              CellGemma evaluation and GPU precompute costs
+            </a>
+          </p>
+        )}
         {data.erratum && (
           <div className="mt-5 border-l pl-4">
             <h3 className="text-lg">BURGOLD25 erratum</h3>

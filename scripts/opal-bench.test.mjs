@@ -52,9 +52,9 @@ function renderLeaderboard(view, overall = data.overall) {
   )
 }
 
-test("the generated results come from the v1.4.0 release pin", () => {
-  assert.equal(data.release, "v1.4.0")
-  assert.equal(data.sha, "4b6f93a253a3e43764d964ae85f747d4e3b24a57")
+test("the generated results come from the v1.5.0 release pin", () => {
+  assert.equal(data.release, "v1.5.0")
+  assert.equal(data.sha, "eb174787d3637c04045d50ea86b0131827ce18a3")
   // The tagged release still ships the original citation metadata.
   assert.match(
     readFileSync(
@@ -85,13 +85,13 @@ test("adapted Overall is the default and both Overall boards have no budget filt
   )
   assert.doesNotMatch(overall, /id="opal-(budget|split)"/)
   assert.match(overall, /geometric mean of the eight MSE \/ MID ratios/)
-  assert.match(overall, /\/blob\/v1\.4\.0\/tools\/external_report\.py"/)
+  assert.match(overall, /\/blob\/v1\.5\.0\/tools\/external_report\.py"/)
   assert.match(
     overall,
     /126\.757<\/td>.*0\.556<\/td>.*1\.119<\/td>.*350\.35<\/td>.*9\.66<\/td>/
   )
   assert.doesNotMatch(overall, /123\.215/)
-  assert.equal(data.overall.length, 25)
+  assert.equal(data.overall.length, 26)
   assert.deepEqual(data.overall[0], ["1", "ADD", "126.757", "0.556", "1.119"])
   assert.equal(
     data.overall.find(([, method]) => method === "SCimilarity-ridge")[0],
@@ -115,6 +115,31 @@ test("adapted Overall is the default and both Overall boards have no budget filt
     data.zeroShot.find(([, method]) => method === "SCimilarity-ridge")[0],
     "11"
   )
+})
+
+test("CellGemma keeps its published ranks, method ID, and display label", () => {
+  const method = "CellGemma-A-token"
+  const label = /CellGemma-A-token \(embedding baseline\)/
+  assert.equal(data.zeroShot.length, 25)
+  assert.deepEqual(data.zeroShot.find((row) => row[1] === method), [
+    "12",
+    method,
+    "76.581",
+    "1.639",
+    "1.040",
+  ])
+  assert.deepEqual(data.overall.find((row) => row[1] === method), [
+    "21",
+    method,
+    "104.281",
+    "0.797",
+    "1.154",
+  ])
+  assert.deepEqual(data.overallFootprints[method], ["652.75", "17.33"])
+  assert.match(renderLeaderboard("overall"), label)
+  assert.match(renderLeaderboard("zero-shot"), label)
+  assert.match(renderLeaderboard("registered-test"), label)
+  assert.match(renderLeaderboard("zero-registered-test"), label)
 })
 
 test("the overall table renders shared ranks as supplied", () => {
@@ -152,7 +177,7 @@ test("historical, restricted, and supplemental views retain their published scop
   assert.equal(track("restricted-parpi25").label, "PARPI25 · Unscored")
   assert.deepEqual(track("restricted-parpi25").budgets, [])
   assert.equal(data.unscored.PARPI25, "Source and licence unverified")
-  assert.match(data.unscored.CellGemma, /CUDA error/)
+  assert.deepEqual(Object.keys(data.unscored), ["PARPI25"])
   const heldOut = data.publishedSupplemental["held-out-genes"]
   const strongNegative = data.publishedSupplemental["strong-negative"]
   assert.equal(heldOut.k, 20)
@@ -214,7 +239,7 @@ test("track rows expose the published Holm p-value and replay footprint", () => 
     budget("registered-dev", 5).rows.find(
       ([method]) => method === "SCimilarity-ridge"
     )[4],
-    "0.0088500977"
+    "0.0096130371"
   )
   assert.match(
     renderLeaderboard("technology-test-paired-cas9"),
@@ -247,7 +272,7 @@ test("each cohort keeps its own budgets and the registered roster has a footprin
     [0, 5, 20]
   )
   const methods = data.roster.map(([method]) => method)
-  assert.equal(new Set(methods).size, 25)
+  assert.equal(new Set(methods).size, 26)
   assert.equal(data.registeredFootprints.length, 3)
   for (const { rows } of data.registeredFootprints) {
     assert.deepEqual(

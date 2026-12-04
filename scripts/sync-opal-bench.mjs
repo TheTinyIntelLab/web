@@ -3,8 +3,8 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.4.0"
-const pinnedCommit = "4b6f93a253a3e43764d964ae85f747d4e3b24a57"
+const release = "v1.5.0"
+const pinnedCommit = "eb174787d3637c04045d50ea86b0131827ce18a3"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
