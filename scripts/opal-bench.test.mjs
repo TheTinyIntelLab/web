@@ -55,13 +55,12 @@ function renderLeaderboard(view, overall = data.overall) {
 test("the generated results come from the v1.5.0 release pin", () => {
   assert.equal(data.release, "v1.5.0")
   assert.equal(data.sha, "eb174787d3637c04045d50ea86b0131827ce18a3")
-  // The tagged release still ships the original citation metadata.
   assert.match(
     readFileSync(
       new URL("../public/opal-bench/CITATION.cff", import.meta.url),
       "utf8"
     ),
-    /^version: 1\.3\.0\r?$/m
+    /^version: 1\.5\.0\r?$/m
   )
 })
 

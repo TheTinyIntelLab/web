@@ -28,7 +28,7 @@ export const importantSentences = [
   "You should be able to check our claims yourself, including whether our design choices improve on simpler methods.",
 ]
 export const opal = [
-  "Opal v1 is complete and released. It predicts average gene activity when two changes are made to a cell together, using measurements of each change on its own, taken in the same biological setting.",
+  "Opal v1 is complete and released. Its growth models predict how a cell grows when two genes are perturbed together, using measurements of each perturbation on its own in the same biological setting.",
   "The model adds the two individual effects, then learns a correction for how they interact. Swapping the inputs gives the same prediction.",
   "Results in one biological setting don't establish how Opal performs in other cell types or conditions; those need their own tests.",
 ]

@@ -822,7 +822,12 @@ const replay =
   )
 if (!install || !submission || !replay)
   throw new Error("Missing README scoring commands")
-await writeFile(new URL("public/opal-bench/CITATION.cff", root), citation)
+// The immutable v1.5.0 source still carries v1.3.0 citation metadata.
+// Keep the served citation aligned with the release whose results we publish.
+await writeFile(
+  new URL("public/opal-bench/CITATION.cff", root),
+  citation.replace(/^version: .*$/m, `version: ${release.slice(1)}`)
+)
 await writeFile(
   new URL("src/content/opal-bench.json", root),
   JSON.stringify(
