@@ -3,8 +3,8 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.5.0"
-const pinnedCommit = "eb174787d3637c04045d50ea86b0131827ce18a3"
+const release = "v1.5.1"
+const pinnedCommit = "43db1f462f8f2113321b02c054ed8d672ca2622b"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -808,7 +808,12 @@ const commands = readme
   .split(/\r?\n/)
   .map((line) => line.replace(/\s+#.*$/, "").trim())
 const install = commands
-  .filter((line) => line.startsWith("python -m pip install "))
+  .filter(
+    (line) =>
+      line.startsWith("git clone --branch ") ||
+      line === "cd opal-bench" ||
+      line.startsWith("python -m pip install ")
+  )
   .join("\n")
 const submission = commands.find((line) =>
   line.startsWith("opal-bench-score fewshot --method ")
@@ -822,12 +827,7 @@ const replay =
   )
 if (!install || !submission || !replay)
   throw new Error("Missing README scoring commands")
-// The immutable v1.5.0 source still carries v1.3.0 citation metadata.
-// Keep the served citation aligned with the release whose results we publish.
-await writeFile(
-  new URL("public/opal-bench/CITATION.cff", root),
-  citation.replace(/^version: .*$/m, `version: ${release.slice(1)}`)
-)
+await writeFile(new URL("public/opal-bench/CITATION.cff", root), citation)
 await writeFile(
   new URL("src/content/opal-bench.json", root),
   JSON.stringify(

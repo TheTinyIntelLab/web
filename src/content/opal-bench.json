@@ -1,11 +1,11 @@
 {
   "repo": "https://github.com/TheTinyIntelLab/opal-bench",
-  "sha": "eb174787d3637c04045d50ea86b0131827ce18a3",
-  "release": "v1.5.0",
+  "sha": "43db1f462f8f2113321b02c054ed8d672ca2622b",
+  "release": "v1.5.1",
   "tagline": "Predict combinatorial CRISPR growth in a lab you have never seen.",
-  "quickstart": "python -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\nopal-bench-score fewshot",
+  "quickstart": "git clone --branch v1.5.1 https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\nopal-bench-score fewshot",
   "submission": "opal-bench-score fewshot --method mypackage.mymodule:make_method --name MYMODEL --rows my_rows.csv.gz",
-  "replay": "python -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\npython -m tools.reproduce_external_report --output /path/to/replayed-report",
+  "replay": "git clone --branch v1.5.1 https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\npython -m tools.reproduce_external_report --output /path/to/replayed-report",
   "tracks": [
     {
       "id": "registered-dev",

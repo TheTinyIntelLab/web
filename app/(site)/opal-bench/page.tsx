@@ -248,11 +248,7 @@ export default function OpalBench() {
       <section id="run" className="mt-12 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Run it locally</h2>
         <p className="mb-6">
-          Clone Opal-Bench, check out the{" "}
-          <a href={`${data.repo}/tree/${sourceRef}`} className="underline">
-            published source revision
-          </a>
-          , and use Python 3.14.0 to match the published environment. See the{" "}
+          Use Python 3.14.0 to match the published environment. See the{" "}
           <a href={`${source}/README.md#install`} className="underline">
             setup instructions
           </a>{" "}
@@ -311,10 +307,14 @@ export default function OpalBench() {
           <a href={`${source}/DATASET_CARD.md`} className="underline">
             dataset card
           </a>{" "}
-          describes the public data and its limits. The code is MIT licensed and
-          the data retain their{" "}
+          describes the public data and its limits. Opal-Bench software is
+          licensed under{" "}
+          <a href={`${source}/LICENSE`} className="underline">
+            Apache License 2.0
+          </a>
+          . Benchmark data retain their{" "}
           <a href={`${source}/DATA_LICENSES.md`} className="underline">
-            source licenses
+            per-source terms
           </a>
           . The{" "}
           <a

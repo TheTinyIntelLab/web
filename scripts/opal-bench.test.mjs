@@ -52,16 +52,17 @@ function renderLeaderboard(view, overall = data.overall) {
   )
 }
 
-test("the generated results come from the v1.5.0 release pin", () => {
-  assert.equal(data.release, "v1.5.0")
-  assert.equal(data.sha, "eb174787d3637c04045d50ea86b0131827ce18a3")
-  assert.match(
-    readFileSync(
-      new URL("../public/opal-bench/CITATION.cff", import.meta.url),
-      "utf8"
-    ),
-    /^version: 1\.5\.0\r?$/m
+test("the generated results and citation come from the v1.5.1 release pin", () => {
+  assert.equal(data.release, "v1.5.1")
+  assert.equal(data.sha, "43db1f462f8f2113321b02c054ed8d672ca2622b")
+  const citation = readFileSync(
+    new URL("../public/opal-bench/CITATION.cff", import.meta.url),
+    "utf8"
   )
+  assert.match(citation, /^version: 1\.5\.1\r?$/m)
+  assert.match(citation, /^license: Apache-2\.0\r?$/m)
+  assert.match(data.quickstart, /^git clone --branch v1\.5\.1 /)
+  assert.ok(citation.includes(data.repo + "/releases/tag/" + data.release))
 })
 
 test("adapted Overall is the default and both Overall boards have no budget filter", () => {
@@ -84,7 +85,7 @@ test("adapted Overall is the default and both Overall boards have no budget filt
   )
   assert.doesNotMatch(overall, /id="opal-(budget|split)"/)
   assert.match(overall, /geometric mean of the eight MSE \/ MID ratios/)
-  assert.match(overall, /\/blob\/v1\.5\.0\/tools\/external_report\.py"/)
+  assert.match(overall, /\/blob\/v1\.5\.1\/tools\/external_report\.py"/)
   assert.match(
     overall,
     /126\.757<\/td>.*0\.556<\/td>.*1\.119<\/td>.*350\.35<\/td>.*9\.66<\/td>/
