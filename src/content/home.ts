@@ -37,7 +37,7 @@ export const opalBench =
   "Opal-Bench tests whether a method can predict combinatorial CRISPR growth in a lab it hasn't seen, using single-gene scores and a few measured pairs. Scoring code, redistributable data and the leaderboard are public."
 
 export const alexandrite = [
-  "Alexandrite v1 is complete and released. It's a chess engine that tries to play like a person at a chosen rating, with a mood that changes during the game.",
-  "The engine searches a short list of moves, guided by a small model trained on human games. Confidence, nervousness, risk and respect affect how it searches and chooses a move. Its assessment of each move feeds back into that mood.",
-  "The rating settings describe how the engine plays, but don't guarantee its strength. In testing, higher settings didn't always beat lower ones, and changes in mood sometimes helped and sometimes hurt its move choices.",
+  "Alexandrite is a chess engine that tries to play like a person at a chosen rating, with a mood that changes during the game.",
+  "A small model trained on human games guides its search. Confidence, nervousness, risk and respect affect how it searches and chooses a move. Each move's assessment feeds back into its mood.",
+  "Its rating settings don't guarantee playing strength. In testing, higher settings didn't always beat lower ones, and mood changes sometimes helped and sometimes hurt its choices.",
 ]
