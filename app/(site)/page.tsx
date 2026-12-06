@@ -197,11 +197,9 @@ export default function Home() {
             role="link"
             variant="outline"
             className="mt-1 self-start"
-            render={
-              <a href="https://github.com/TheTinyIntelLab/alexandrite/releases/tag/v1.0.0" />
-            }
+            render={<Link href="/blog/alexandrite-v1" />}
           >
-            Explore Alexandrite
+            Read the blog
             <HugeiconsIcon
               icon={ArrowUpRight01Icon}
               strokeWidth={1.5}
