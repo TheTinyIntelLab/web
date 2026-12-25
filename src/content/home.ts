@@ -41,3 +41,9 @@ export const alexandrite = [
   "A small model trained on human games guides its search. Confidence, nervousness, risk and respect affect how it searches and chooses a move. Each move's assessment feeds back into its mood.",
   "Its rating settings don't guarantee playing strength. In testing, higher settings didn't always beat lower ones, and mood changes sometimes helped and sometimes hurt its choices.",
 ]
+
+export const amethyst = [
+  "Amethyst ranks the links missing from a graph, such as drug interactions nobody has recorded yet. Nodes with similar neighbours vote on each link, and you can see every vote behind a score.",
+  "The graph scorer has zero learned parameters. You can add nodes and edges without retraining anything.",
+  "It beat simple shared-neighbour baselines on drug and protein graphs. It didn't beat them on a co-authorship graph, and trained models score higher on the public leaderboards.",
+]
