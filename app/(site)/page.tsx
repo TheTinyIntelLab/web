@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import {
   about,
   alexandrite,
+  amethyst,
   opal,
   opalBench,
   thesis,
@@ -198,6 +199,35 @@ export default function Home() {
             variant="outline"
             className="mt-1 self-start"
             render={<Link href="/blog/alexandrite-v1" />}
+          >
+            Read the blog
+            <HugeiconsIcon
+              icon={ArrowUpRight01Icon}
+              strokeWidth={1.5}
+              aria-hidden="true"
+              data-icon="inline-end"
+            />
+          </Button>
+        </section>
+        <section
+          id="amethyst"
+          className="mt-14 flex scroll-mt-6 flex-col gap-5"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-lg leading-snug font-medium tracking-tight">
+              Amethyst
+            </h2>
+            <Badge variant="secondary">v1 released</Badge>
+          </div>
+          {amethyst.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+          <Button
+            nativeButton={false}
+            role="link"
+            variant="outline"
+            className="mt-1 self-start"
+            render={<Link href="/blog/amethyst-v1" />}
           >
             Read the blog
             <HugeiconsIcon
