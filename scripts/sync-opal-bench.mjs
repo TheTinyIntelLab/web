@@ -82,6 +82,13 @@ const percent = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
+// The published Markdown rounds ties to even, but toFixed rounds them up.
+// A number is exactly halfway at two decimals only if it is an odd eighth.
+const mib = (value) => {
+  if ((value * 8) % 2 !== 1) return value.toFixed(2)
+  const cents = Math.floor(value * 100)
+  return ((cents + (cents % 2)) / 100).toFixed(2)
+}
 const count = (value) => Number.isSafeInteger(value) && value >= 0
 const nonnegative = (value) => Number.isFinite(value) && value >= 0
 const fraction = (value) => nonnegative(value) && value <= 1
@@ -158,7 +165,7 @@ function comparisonBudget(
               : String(Number(p.toPrecision(8))),
           ...(profiles
             ? [
-                resource?.peak_ram_mib.toFixed(2) ?? "Unavailable",
+                resource ? mib(resource.peak_ram_mib) : "Unavailable",
                 resource?.cpu_s.toFixed(2) ?? "Unavailable",
               ]
             : []),
@@ -310,7 +317,7 @@ function externalSummary(report, audit, correction) {
           number.format(params),
           number.format(calibration_params),
           number.format(embedding_input_bytes),
-          peak_ram_mib.toFixed(2),
+          mib(peak_ram_mib),
           training_cpu_s.toFixed(5),
           inference_cpu_s_per_1000.toFixed(6),
           `${profile.cpu ?? report.hardware}, ${threads ?? 1} thread${(threads ?? 1) === 1 ? "" : "s"}`,
@@ -385,7 +392,7 @@ function formatProfile(profile, label) {
   }
   return [
     number.format(profile.params),
-    profile.peak_ram_mib.toFixed(2),
+    mib(profile.peak_ram_mib),
     profile.cpu_seconds.toFixed(3),
   ]
 }
@@ -628,7 +635,7 @@ const overallFootprints = Object.fromEntries(
           [
             method,
             [
-              Math.max(test.peak_ram_mib, fresh.peak_ram_mib).toFixed(2),
+              mib(Math.max(test.peak_ram_mib, fresh.peak_ram_mib)),
               (test.cpu_s + fresh.cpu_s).toFixed(2),
             ],
           ],
