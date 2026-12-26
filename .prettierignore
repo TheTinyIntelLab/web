@@ -5,3 +5,6 @@ node_modules/
 coverage/
 pnpm-lock.yaml
 .pnpm-store/
+# Written by scripts/sync-opal-bench.mjs on every build.
+public/opal-bench/CITATION.cff
+src/content/opal-bench.json
