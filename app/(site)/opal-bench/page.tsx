@@ -180,7 +180,9 @@ export default function OpalBench() {
           <p className="mt-4">
             The Tiny Intelligence Lab built both Opal and the benchmark and had
             already seen all the public tracks. Each registered holdout had one
-            retrospective attempt. The separate{" "}
+            retrospective attempt. After the BURGOLD25 erratum, we replayed the
+            locked test on 2 December under a preregistered correction, with
+            development configs frozen. The separate{" "}
             <a href={`${source}/PROSPECTIVE.md`} className="underline">
               prospective protocol
             </a>{" "}
