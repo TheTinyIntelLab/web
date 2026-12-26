@@ -121,20 +121,14 @@ test("CellGemma keeps its published ranks, method ID, and display label", () => 
   const method = "CellGemma-A-token"
   const label = /CellGemma-A-token \(embedding baseline\)/
   assert.equal(data.zeroShot.length, 25)
-  assert.deepEqual(data.zeroShot.find((row) => row[1] === method), [
-    "12",
-    method,
-    "76.581",
-    "1.639",
-    "1.040",
-  ])
-  assert.deepEqual(data.overall.find((row) => row[1] === method), [
-    "21",
-    method,
-    "104.281",
-    "0.797",
-    "1.154",
-  ])
+  assert.deepEqual(
+    data.zeroShot.find((row) => row[1] === method),
+    ["12", method, "76.581", "1.639", "1.040"]
+  )
+  assert.deepEqual(
+    data.overall.find((row) => row[1] === method),
+    ["21", method, "104.281", "0.797", "1.154"]
+  )
   assert.deepEqual(data.overallFootprints[method], ["652.75", "17.33"])
   assert.match(renderLeaderboard("overall"), label)
   assert.match(renderLeaderboard("zero-shot"), label)

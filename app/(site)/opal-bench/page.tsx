@@ -117,11 +117,14 @@ export default function OpalBench() {
         {data.overall.some(([, method]) => method === "CellGemma-A-token") && (
           <p className="mt-4">
             CellGemma-A-token (embedding baseline) uses frozen CellGemma
-            gene-token embeddings and a fitted growth head. The predicted-response
-            route was withdrawn before holdout scoring. Its ranks are descriptive.
-            No holdout comparison against the corresponding MID baseline reached
-            Holm-adjusted significance.{" "}
-            <a href={`${leaderboard}#cellgemma-evaluation`} className="underline">
+            gene-token embeddings and a fitted growth head. The
+            predicted-response route was withdrawn before holdout scoring. Its
+            ranks are descriptive. No holdout comparison against the
+            corresponding MID baseline reached Holm-adjusted significance.{" "}
+            <a
+              href={`${leaderboard}#cellgemma-evaluation`}
+              className="underline"
+            >
               CellGemma evaluation and GPU precompute costs
             </a>
           </p>

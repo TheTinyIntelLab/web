@@ -3,6 +3,8 @@ import { site } from "@/src/lib/site"
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: "*", allow: "/", disallow: "/api/" },
-    sitemap: site.indexable ? new URL("/sitemap.xml", site.url).href : undefined,
+    sitemap: site.indexable
+      ? new URL("/sitemap.xml", site.url).href
+      : undefined,
   }
 }
