@@ -31,6 +31,16 @@ type Track = {
   budgets: Budget[]
 }
 type Split = { id: string; label: string; budgets: Budget[] }
+export type OpalFrontier = {
+  overall: string[][]
+  zeroShot: string[][]
+  profiles: Record<string, string[][]>
+  host: string
+  scoringWindow: string
+  registeredAt: string
+  excluded: Record<string, string>
+  significantPairs: string[][]
+}
 type Footprint = {
   environment: {
     os: string
@@ -342,15 +352,17 @@ function OverallResults({
   tracks,
   formulaUrl,
   footprints,
+  joint = false,
 }: {
   rows: string[][]
   zeroShot: boolean
   tracks: Track[]
   formulaUrl: string
   footprints: Record<string, string[]>
+  joint?: boolean
 }) {
-  const title = zeroShot ? "Zero-shot Overall" : "Adapted Overall"
-  const hasFootprints = Object.keys(footprints).length > 0
+  const title = `${joint ? "Joint " : ""}${zeroShot ? "Zero-shot Overall" : "Adapted Overall"}`
+  const hasFootprints = !joint && Object.keys(footprints).length > 0
   return (
     <>
       <h3 className="mt-5 text-lg" aria-live="polite">
@@ -375,6 +387,12 @@ function OverallResults({
         {!zeroShot &&
           " Each holdout column shows the geometric mean of its four ratios."}
       </p>
+      {joint && (
+        <p className="mt-3 text-base text-muted-foreground">
+          Joint ranks include entries scored in the post-hoc round. The Status
+          column identifies which round each method comes from.
+        </p>
+      )}
       {hasFootprints && (
         <p className="mt-3 text-base text-muted-foreground">
           Peak RAM is the higher of the two holdout measurements. CPU time is
@@ -394,9 +412,11 @@ function OverallResults({
           headers: [
             "Rank",
             "Method",
+            ...(joint ? ["Status"] : []),
             "Opal-Bench score ↑",
             "Locked test MSE / MID ↓",
             "Retrospective SHEN26 MSE / MID ↓",
+            ...(joint && !zeroShot ? ["Registered-board rank"] : []),
             ...(hasFootprints ? ["Peak RAM (MiB)", "CPU seconds"] : []),
           ],
           rows: hasFootprints
@@ -460,10 +480,14 @@ function ComparisonResults({
   track,
   budget,
   footprintRows,
+  frontierProfiles,
+  frontierHost,
 }: {
   track: Track
   budget: Budget
   footprintRows?: string[][]
+  frontierProfiles?: string[][]
+  frontierHost?: string
 }) {
   return (
     <>
@@ -525,6 +549,33 @@ function ComparisonResults({
         </p>
       )}
       <LeaderboardResults title={track.title} budget={budget} />
+      {frontierProfiles && (
+        <details className="mt-5 border-y py-3">
+          <summary className="cursor-pointer font-heading text-sm">
+            Post-hoc configurations and footprints for {track.label}
+          </summary>
+          <p className="mt-3 text-base text-muted-foreground">
+            These measurements come from {frontierHost}, with one CPU thread.
+            Compare resource figures within this round.
+          </p>
+          <ResultsTable
+            id="opal-frontier-footprints"
+            title={`Post-hoc model footprints for ${track.label}`}
+            budget={{
+              headers: [
+                "Method",
+                "Selected development config",
+                "Fitted params",
+                "Calibration params",
+                "Peak RAM (MiB)",
+                "Training CPU s",
+                "Inference CPU s / 1,000 pairs",
+              ],
+              rows: frontierProfiles,
+            }}
+          />
+        </details>
+      )}
     </>
   )
 }
@@ -580,6 +631,7 @@ export function OpalLeaderboard({
   tracks,
   overall,
   zeroShot,
+  frontier,
   overallFootprints,
   formulaUrl,
   footprint,
@@ -593,6 +645,7 @@ export function OpalLeaderboard({
   tracks: Track[]
   overall: string[][]
   zeroShot: string[][]
+  frontier?: OpalFrontier | null
   overallFootprints: Record<string, string[]>
   formulaUrl: string
   footprint: Footprint
@@ -653,6 +706,15 @@ export function OpalLeaderboard({
   )
   const publishedBudget =
     publishedView && publishedSupplemental[publishedView.id]
+  const joint = trackId === "joint-overall" || trackId === "joint-zero-shot"
+  const frozen = trackId === "zero-shot" || trackId === "joint-zero-shot"
+  const overallViews: Record<string, string[][] | undefined> = {
+    overall,
+    "zero-shot": zeroShot,
+    "joint-overall": frontier?.overall,
+    "joint-zero-shot": frontier?.zeroShot,
+  }
+  const overallRows = overallViews[trackId]
 
   return (
     <div className="my-8 min-w-0 text-[17px] leading-relaxed sm:text-lg">
@@ -674,6 +736,16 @@ export function OpalLeaderboard({
               <NativeSelectOption value="zero-shot">
                 Zero-shot Overall
               </NativeSelectOption>
+            )}
+            {frontier && (
+              <>
+                <NativeSelectOption value="joint-overall">
+                  Joint Adapted Overall
+                </NativeSelectOption>
+                <NativeSelectOption value="joint-zero-shot">
+                  Joint Zero-shot Overall
+                </NativeSelectOption>
+              </>
             )}
             {fewShotGroups.map((group) => (
               <optgroup key={group} label={group}>
@@ -737,10 +809,11 @@ export function OpalLeaderboard({
           </label>
         )}
       </div>
-      {(trackId === "overall" || trackId === "zero-shot") && (
+      {overallRows && (
         <OverallResults
-          rows={trackId === "zero-shot" ? zeroShot : overall}
-          zeroShot={trackId === "zero-shot"}
+          rows={overallRows}
+          zeroShot={frozen}
+          joint={joint}
           tracks={tracks}
           formulaUrl={formulaUrl}
           footprints={overallFootprints}
@@ -759,6 +832,8 @@ export function OpalLeaderboard({
                 (item) => item.trackId === track.id.replace(/^zero-/, "")
               )?.rows
             }
+            frontierProfiles={frontier?.profiles[track.id]}
+            frontierHost={frontier?.host}
           />
         ))}
       {track && !budget && (

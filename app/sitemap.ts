@@ -12,7 +12,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     {
       url: new URL("/opal-bench", site.url).href,
       // Update when the page's content changes.
-      lastModified: "2026-12-26",
+      lastModified: "2026-12-27",
     },
     ...posts.map((post) => ({
       url: new URL(`/blog/${post.slug}`, site.url).href,

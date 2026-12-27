@@ -2,7 +2,10 @@ import type { Metadata } from "next"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ArrowDown01Icon, ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 import { ArticleBody } from "@/components/article-body"
-import { OpalLeaderboard } from "@/components/opal-leaderboard"
+import {
+  OpalLeaderboard,
+  type OpalFrontier,
+} from "@/components/opal-leaderboard"
 import data from "@/src/content/opal-bench.json"
 
 const description =
@@ -17,6 +20,7 @@ export default function OpalBench() {
   const sourceRef = data.release ?? data.sha ?? "main"
   const source = `${data.repo}/blob/${sourceRef}`
   const leaderboard = `${source}/leaderboard/LEADERBOARD.md`
+  const frontier = data.frontier as OpalFrontier | null
 
   return (
     <article className="mx-auto w-[calc(100%-40px)] max-w-[660px] text-[17px] leading-relaxed sm:w-[calc(100%-48px)] sm:text-lg">
@@ -114,6 +118,69 @@ export default function OpalBench() {
           SHEN26. The zero-shot board uses no measured pairs for calibration.
           The adapted board uses budgets of 5, 10, 20, and 50 pairs.
         </p>
+        {frontier && (
+          <div className="mt-5 border-l pl-4">
+            <h3 className="text-lg">Post-hoc frontier round</h3>
+            <p className="mt-2">
+              The joint standings add{" "}
+              {frontier.overall.filter((row) => row[2] === "Post-hoc").length}{" "}
+              CPU adapters evaluated after the registered round. Choose Joint
+              Adapted Overall or Joint Zero-shot Overall to compare all entries,
+              or select a post-hoc track to see each adapter&apos;s score and
+              joint rank by budget.
+            </p>
+            <details className="mt-3">
+              <summary className="cursor-pointer font-heading text-sm">
+                Post-hoc scoring and disclosures
+              </summary>
+              <p className="mt-3">
+                The authors had already seen the locked results when they chose
+                the adapter families. They selected configurations on
+                leave-one-lab-out development and scored each holdout once.
+                Receipt timestamps place scoring at {frontier.scoringWindow}.
+                The round was registered at{" "}
+                <time dateTime={frontier.registeredAt}>
+                  {new Intl.DateTimeFormat("en-GB", {
+                    timeStyle: "medium",
+                    timeZone: "Asia/Kolkata",
+                  }).format(new Date(frontier.registeredAt))}{" "}
+                  IST
+                </time>{" "}
+                that day, after scoring finished.
+              </p>
+              <p className="mt-3">
+                The scoring host used an unhashed copy of the adapters and the
+                receipts have no per-run input fingerprints. Each receipt
+                matches the registered MID baseline for every unit, draw, and
+                budget.{" "}
+                {frontier.significantPairs.length === 0
+                  ? "No joint pairwise comparison involving a post-hoc entry reached Holm-adjusted significance on either holdout at any budget."
+                  : "The published round lists the Holm-significant holdout comparisons involving post-hoc entries."}
+              </p>
+              <ul className="mt-3 list-disc pl-5 text-base">
+                {Object.entries(frontier.excluded).map(([method, reason]) => (
+                  <li key={method}>
+                    {method} was excluded ({reason}).
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 font-heading text-sm">
+                <a
+                  href={`${leaderboard}#post-hoc-frontier-round`}
+                  className="underline"
+                >
+                  Published frontier round
+                </a>
+                <a
+                  href={`${source}/PREREG_EXTERNAL.sha256.json`}
+                  className="underline"
+                >
+                  Registration and checksums
+                </a>
+              </div>
+            </details>
+          </div>
+        )}
         {data.overall.some(([, method]) => method === "CellGemma-A-token") && (
           <p className="mt-4">
             CellGemma-A-token (embedding baseline) uses frozen CellGemma
@@ -235,6 +302,7 @@ export default function OpalBench() {
           tracks={data.tracks}
           overall={data.overall}
           zeroShot={data.zeroShot}
+          frontier={frontier}
           overallFootprints={data.overallFootprints}
           formulaUrl={`${source}/tools/external_report.py`}
           footprint={data.footprint}
@@ -264,11 +332,11 @@ export default function OpalBench() {
           These commands score the shipped historical inputs on a CPU.
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.quickstart}\n\`\`\``} />
-        <h3 className="mt-6 mb-2 text-lg">Replay the registered tables</h3>
+        <h3 className="mt-6 mb-2 text-lg">Replay the published tables</h3>
         <p className="mb-4">
-          The replay regenerates the published leaderboard and results JSON from
-          bundled aggregate error receipts. You can run it with the public
-          checkout.
+          The replay regenerates the registered{frontier && " and post-hoc"}{" "}
+          standings and results JSON from bundled aggregate error receipts.
+          {!data.sha && " Run it from the root of your benchmark checkout."}
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.replay}\n\`\`\``} />
       </section>

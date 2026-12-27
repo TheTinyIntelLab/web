@@ -15,7 +15,7 @@ const data = JSON.parse(
 const track = (id) => data.tracks.find((track) => track.id === id)
 const budget = (id, k) => track(id).budgets.find((budget) => budget.k === k)
 const require = createRequire(import.meta.url)
-const releaseSource = `${data.repo}/blob/${data.release}`
+const source = `${data.repo}/blob/${data.release ?? data.sha}`
 
 function renderLeaderboard(view, overall = data.overall) {
   // Render the real TSX in Node with the selected view seeded in React state.
@@ -46,15 +46,15 @@ function renderLeaderboard(view, overall = data.overall) {
     React.createElement(OpalLeaderboard, {
       ...data,
       overall,
-      formulaUrl: `${releaseSource}/tools/external_report.py`,
-      supplementalProtocolUrl: `${releaseSource}/leaderboard/supplemental-registration.json`,
+      formulaUrl: `${source}/tools/external_report.py`,
+      supplementalProtocolUrl: `${source}/leaderboard/supplemental-registration.json`,
     })
   )
 }
 
-test("the generated results and citation come from the v1.5.1 release pin", () => {
-  assert.equal(data.release, "v1.5.1")
-  assert.equal(data.sha, "43db1f462f8f2113321b02c054ed8d672ca2622b")
+test("the standings and replay use the source pin and the shipped scorer uses v1.5.1", () => {
+  assert.equal(data.release, null)
+  assert.equal(data.sha, "06d4e72662668ac2d4ca4a9c0a230734094d1a31")
   const citation = readFileSync(
     new URL("../public/opal-bench/CITATION.cff", import.meta.url),
     "utf8"
@@ -62,7 +62,9 @@ test("the generated results and citation come from the v1.5.1 release pin", () =
   assert.match(citation, /^version: 1\.5\.1\r?$/m)
   assert.match(citation, /^license: Apache-2\.0\r?$/m)
   assert.match(data.quickstart, /^git clone --branch v1\.5\.1 /)
-  assert.ok(citation.includes(data.repo + "/releases/tag/" + data.release))
+  assert.ok(citation.includes(data.repo + "/releases/tag/v1.5.1"))
+  assert.ok(data.replay.includes(`git checkout --detach ${data.sha}\n`))
+  assert.match(data.replay, /python -m tools\.reproduce_external_report /)
 })
 
 test("adapted Overall is the default and both Overall boards have no budget filter", () => {
@@ -85,7 +87,7 @@ test("adapted Overall is the default and both Overall boards have no budget filt
   )
   assert.doesNotMatch(overall, /id="opal-(budget|split)"/)
   assert.match(overall, /geometric mean of the eight MSE \/ MID ratios/)
-  assert.match(overall, /\/blob\/v1\.5\.1\/tools\/external_report\.py"/)
+  assert.ok(overall.includes(`${source}/tools/external_report.py"`))
   assert.match(
     overall,
     /126\.757<\/td>.*0\.556<\/td>.*1\.119<\/td>.*350\.35<\/td>.*9\.66<\/td>/
@@ -115,6 +117,84 @@ test("adapted Overall is the default and both Overall boards have no budget filt
     data.zeroShot.find(([, method]) => method === "SCimilarity-ridge")[0],
     "11"
   )
+})
+
+test("joint boards show post-hoc entries alongside the published registered scores", () => {
+  const { overall, zeroShot, excluded } = data.frontier
+  assert.equal(overall.length, 33)
+  assert.equal(zeroShot.length, 32)
+  assert.deepEqual(overall[1], [
+    "2",
+    "TL-iGeneCombo",
+    "Post-hoc",
+    "126.329",
+    "0.562",
+    "1.114",
+    "—",
+  ])
+  assert.deepEqual(zeroShot[0], [
+    "1",
+    "TL-iGeneCombo",
+    "Post-hoc",
+    "101.986",
+    "1.056",
+    "0.910",
+  ])
+  assert.deepEqual(
+    zeroShot.slice(1, 3).map(([rank]) => rank),
+    ["2", "2"]
+  )
+  for (const [rank, method, score, locked, shen] of data.overall) {
+    assert.deepEqual(overall.find((row) => row[1] === method).slice(2), [
+      "Registered",
+      score,
+      locked,
+      shen,
+      rank,
+    ])
+  }
+  assert.deepEqual(Object.keys(excluded), ["scELMo-ridge", "State-SE-ridge"])
+  const joint = renderLeaderboard("joint-overall")
+  assert.match(
+    joint,
+    /<option [^>]*selected=""[^>]*>Joint Adapted Overall<\/option>/
+  )
+  assert.match(joint, /Registered-board rank/)
+  assert.match(joint, /TL-iGeneCombo.*Post-hoc.*126\.329/)
+  assert.doesNotMatch(joint, /id="opal-budget"|Peak RAM/)
+  const zero = renderLeaderboard("joint-zero-shot")
+  assert.match(zero, /geometric mean of the two MSE \/ MID ratios/)
+  assert.match(zero, /TL-iGeneCombo.*Post-hoc.*101\.986/)
+  assert.doesNotMatch(zero, /Registered-board rank/)
+})
+
+test("the frontier tracks show all three cohorts and their own footprints", () => {
+  for (const split of ["dev", "test", "fresh"]) {
+    const id = `frontier-${split}`
+    assert.deepEqual(
+      track(id).budgets.map(({ k }) => k),
+      [0, 5, 10, 20, 50]
+    )
+    assert.ok(track(id).budgets.every(({ rows }) => rows.length === 7))
+    assert.equal(data.frontier.profiles[id].length, 7)
+  }
+  assert.deepEqual(budget("frontier-dev", 50).rows[0].slice(0, 3), [
+    "TL-iGeneCombo",
+    "1",
+    "0.445",
+  ])
+  assert.deepEqual(data.frontier.profiles["frontier-dev"][0].slice(0, 5), [
+    "ParalogMap-RF",
+    "0",
+    "10,614",
+    "6",
+    "448.64",
+  ])
+  const locked = renderLeaderboard("frontier-test")
+  assert.match(locked, /Post-hoc entries · Locked test · k = 50/)
+  assert.match(locked, /Joint point rank/)
+  assert.match(locked, /Selected development config/)
+  assert.match(locked, /Python 3\.13\.5/)
 })
 
 test("CellGemma keeps its published ranks, method ID, and display label", () => {

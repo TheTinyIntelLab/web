@@ -4,7 +4,8 @@ import { resolve } from "node:path"
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
 const release = "v1.5.1"
-const pinnedCommit = "43db1f462f8f2113321b02c054ed8d672ca2622b"
+const releaseCommit = "43db1f462f8f2113321b02c054ed8d672ca2622b"
+const pinnedCommit = "06d4e72662668ac2d4ca4a9c0a230734094d1a31"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -651,9 +652,17 @@ if (
 )
   throw new Error("Missing published overall scores or unexpected protocol")
 
-const overall =
-  report.overall?.scores.map(
-    ({ rank, model, score, track_ratios, ratios_by_budget }) => {
+function overallRows(scores, joint = false) {
+  return scores.map(
+    ({
+      rank,
+      model,
+      score,
+      track_ratios,
+      ratios_by_budget,
+      post_hoc,
+      registered_rank,
+    }) => {
       if (
         !count(rank) ||
         rank === 0 ||
@@ -669,21 +678,139 @@ const overall =
       return [
         String(rank),
         model,
+        ...(joint ? [post_hoc ? "Post-hoc" : "Registered"] : []),
         score.toFixed(3),
         track_ratios.test.toFixed(3),
         track_ratios.fresh.toFixed(3),
+        ...(joint
+          ? [registered_rank == null ? "—" : String(registered_rank)]
+          : []),
       ]
     }
-  ) ?? []
+  )
+}
 
-const zeroShot =
-  correction?.zero_shot.map(({ rank, model, points, locked_test, shen26 }) => [
-    String(rank),
-    model,
-    points.toFixed(3),
-    locked_test.toFixed(3),
-    shen26.toFixed(3),
-  ]) ?? []
+function zeroShotRows(scores, joint = false) {
+  return scores.map(
+    ({ rank, model, points, locked_test, shen26, post_hoc }) => [
+      String(rank),
+      model,
+      ...(joint ? [post_hoc ? "Post-hoc" : "Registered"] : []),
+      points.toFixed(3),
+      locked_test.toFixed(3),
+      shen26.toFixed(3),
+    ]
+  )
+}
+
+const overall = overallRows(report.overall?.scores ?? [])
+const zeroShot = zeroShotRows(correction?.zero_shot ?? [])
+
+const frontierReport = report.post_hoc_frontier
+if (sha === pinnedCommit && !frontierReport)
+  throw new Error("Missing published post-hoc frontier round")
+
+let frontier = null
+const frontierTracks = []
+if (frontierReport) {
+  const { models, protocol, footprints, scores, selections } = frontierReport
+  if (
+    !models.length ||
+    new Set(models).size !== models.length ||
+    models.some((method) => Object.hasOwn(report.model_status, method)) ||
+    frontierReport.overall.tracks.join() !== overallTracks.join() ||
+    frontierReport.overall.budgets.join() !== overallBudgets.join()
+  )
+    throw new Error("Invalid post-hoc roster or Overall protocol")
+
+  const jointOverall = overallRows(frontierReport.overall.scores, true)
+  const jointZeroShot = zeroShotRows(frontierReport.zero_shot, true)
+  for (const [joint, registered] of [
+    [jointOverall, overall],
+    [jointZeroShot, zeroShot],
+  ]) {
+    const registeredMethods = new Set(registered.map(([, method]) => method))
+    const jointMethods = new Set(joint.map(([, method]) => method))
+    if (
+      jointMethods.size !== registeredMethods.size + models.length ||
+      joint.length !== jointMethods.size ||
+      joint.some(([, method, status]) =>
+        status === "Post-hoc"
+          ? !models.includes(method)
+          : !registeredMethods.has(method)
+      )
+    )
+      throw new Error("Invalid joint Overall roster")
+  }
+
+  const profiles = Object.fromEntries(
+    splits.map(([split]) => {
+      const registered = external.tracks.find(
+        ({ id }) => id === `registered-${split}`
+      )
+      const id = `frontier-${split}`
+      frontierTracks.push({
+        id,
+        title: `Post-hoc entries · ${registered.label}`,
+        label: registered.label,
+        group: "Post-hoc entries by track",
+        note: registered.note,
+        budgets: registeredBudgets.map((k) => {
+          const rows = models.map((method) => {
+            const { rank, ratio, interval } = scores[method][`${split}/${k}`]
+            if (!count(rank) || rank === 0 || !nonnegative(ratio))
+              throw new Error(
+                `Invalid post-hoc score for ${method} at ${split}/${k}`
+              )
+            return [
+              method,
+              String(rank),
+              ratio.toFixed(3),
+              interval?.map((bound) => bound.toFixed(3)).join("–") ??
+                "Unavailable",
+            ]
+          })
+          rows.sort(
+            (a, b) => Number(a[1]) - Number(b[1]) || Number(a[2]) - Number(b[2])
+          )
+          return {
+            k,
+            headers: ["Method", "Joint point rank", "MSE / MID", "95% CI"],
+            rows,
+          }
+        }),
+      })
+      return [
+        id,
+        models.map((method) => {
+          const profile = footprints[split][method]
+          return [
+            method,
+            String(selections[method].winner),
+            number.format(profile.params),
+            number.format(profile.calibration_params),
+            mib(profile.peak_ram_mib),
+            profile.training_cpu_s.toFixed(5),
+            profile.inference_cpu_s_per_1000.toFixed(6),
+          ]
+        }),
+      ]
+    })
+  )
+  frontier = {
+    overall: jointOverall,
+    zeroShot: jointZeroShot,
+    profiles,
+    host: protocol.harness.host,
+    scoringWindow: protocol.timing.scoring_window_ist.replace(
+      ", from receipt file times",
+      ""
+    ),
+    registeredAt: frontierReport.timestamp_ist,
+    excluded: frontierReport.excluded,
+    significantPairs: frontierReport.holm_significant_pairs,
+  }
+}
 
 const breakdowns = []
 for (const [kind, group, tables] of [
@@ -822,6 +949,20 @@ const install = commands
       line.startsWith("python -m pip install ")
   )
   .join("\n")
+const replayInstall =
+  sha && sha !== releaseCommit
+    ? install
+        .replace(/^git clone --branch .+$/m, `git clone ${repo}.git`)
+        .replace(
+          /^cd opal-bench$/m,
+          `cd opal-bench\ngit checkout --detach ${sha}`
+        )
+    : localSource
+      ? install
+          .split("\n")
+          .filter((line) => line.startsWith("python -m pip install "))
+          .join("\n")
+      : install
 const submission = commands.find((line) =>
   line.startsWith("opal-bench-score fewshot --method ")
 )
@@ -841,14 +982,21 @@ await writeFile(
     {
       repo,
       sha,
-      release: sha === pinnedCommit ? release : null,
+      release: sha === releaseCommit ? release : null,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
       quickstart: `${install}\nopal-bench-score fewshot`,
       submission,
-      replay: `${install}\n${replay}`,
-      tracks: [...external.tracks, ...shipped, ...restricted, ...breakdowns],
+      replay: `${replayInstall}\n${replay}`,
+      tracks: [
+        ...external.tracks,
+        ...frontierTracks,
+        ...shipped,
+        ...restricted,
+        ...breakdowns,
+      ],
       overall,
       zeroShot,
+      frontier,
       overallFootprints,
       unscored: correction?.failures ?? {},
       erratum: correction
