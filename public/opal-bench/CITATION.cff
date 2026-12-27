@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-version: 1.5.1
+version: 1.6.0
 message: "Please cite Opal-Bench and the original data sources you use, listed in DATA_LICENSES.md."
 title: "Opal-Bench: a held-out-lab benchmark for combinatorial CRISPR growth prediction"
 authors:
@@ -7,6 +7,6 @@ authors:
     given-names: Arjun Vijay
     affiliation: "The Tiny Intelligence Lab"
 license: Apache-2.0
-url: "https://github.com/TheTinyIntelLab/opal-bench/releases/tag/v1.5.1"
+url: "https://github.com/TheTinyIntelLab/opal-bench/releases/tag/v1.6.0"
 repository-code: "https://github.com/TheTinyIntelLab/opal-bench"
 keywords: [CRISPR, genetic interactions, synthetic lethality, benchmark, few-shot]

@@ -64,7 +64,7 @@ Use Hugeicons Stroke Rounded from `@hugeicons/core-free-icons`, rendered with `H
 
 ## Opal-Bench page sync
 
-`pnpm build` imports the registered and post-hoc leaderboards, audit summaries, runnable examples, and citation from Opal-Bench commit `06d4e72662668ac2d4ca4a9c0a230734094d1a31`. The shipped scorer quickstart and citation use v1.5.1. Use `pnpm sync:opal-bench` to refresh the generated files during development and `pnpm test` to check the imported results. The build fails if GitHub is unavailable or the required summaries are invalid.
+`pnpm build` imports the registered and post-hoc leaderboards, audit summaries, runnable examples, and citation from Opal-Bench v1.6.0 at commit `9d1d0985e610814c5c844a781ce9fc85a5b46423`. Use `pnpm sync:opal-bench` to refresh the generated files during development and `pnpm test` to check the imported results. The build fails if GitHub is unavailable or the required summaries are invalid.
 
 Set `GITHUB_TOKEN` if GitHub's anonymous API quota blocks resolution of a branch or tag override. The default pin and full SHA overrides fetch files directly.
 

@@ -3,9 +3,8 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.5.1"
-const releaseCommit = "43db1f462f8f2113321b02c054ed8d672ca2622b"
-const pinnedCommit = "06d4e72662668ac2d4ca4a9c0a230734094d1a31"
+const release = "v1.6.0"
+const pinnedCommit = "9d1d0985e610814c5c844a781ce9fc85a5b46423"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -950,7 +949,7 @@ const install = commands
   )
   .join("\n")
 const replayInstall =
-  sha && sha !== releaseCommit
+  sha && sha !== pinnedCommit
     ? install
         .replace(/^git clone --branch .+$/m, `git clone ${repo}.git`)
         .replace(
@@ -982,7 +981,7 @@ await writeFile(
     {
       repo,
       sha,
-      release: sha === releaseCommit ? release : null,
+      release: sha === pinnedCommit ? release : null,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
       quickstart: `${install}\nopal-bench-score fewshot`,
       submission,

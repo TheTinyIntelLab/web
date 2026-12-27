@@ -52,18 +52,18 @@ function renderLeaderboard(view, overall = data.overall) {
   )
 }
 
-test("the standings and replay use the source pin and the shipped scorer uses v1.5.1", () => {
-  assert.equal(data.release, null)
-  assert.equal(data.sha, "06d4e72662668ac2d4ca4a9c0a230734094d1a31")
+test("the standings, scoring commands, and citation use the v1.6.0 release", () => {
+  assert.equal(data.release, "v1.6.0")
+  assert.equal(data.sha, "9d1d0985e610814c5c844a781ce9fc85a5b46423")
   const citation = readFileSync(
     new URL("../public/opal-bench/CITATION.cff", import.meta.url),
     "utf8"
   )
-  assert.match(citation, /^version: 1\.5\.1\r?$/m)
+  assert.match(citation, /^version: 1\.6\.0\r?$/m)
   assert.match(citation, /^license: Apache-2\.0\r?$/m)
-  assert.match(data.quickstart, /^git clone --branch v1\.5\.1 /)
-  assert.ok(citation.includes(data.repo + "/releases/tag/v1.5.1"))
-  assert.ok(data.replay.includes(`git checkout --detach ${data.sha}\n`))
+  assert.match(data.quickstart, /^git clone --branch v1\.6\.0 /)
+  assert.ok(citation.includes(data.repo + "/releases/tag/v1.6.0"))
+  assert.match(data.replay, /^git clone --branch v1\.6\.0 /)
   assert.match(data.replay, /python -m tools\.reproduce_external_report /)
 })
 
