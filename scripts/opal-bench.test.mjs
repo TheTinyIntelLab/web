@@ -15,7 +15,7 @@ const data = JSON.parse(
 const track = (id) => data.tracks.find((track) => track.id === id)
 const budget = (id, k) => track(id).budgets.find((budget) => budget.k === k)
 const require = createRequire(import.meta.url)
-const source = `${data.repo}/blob/${data.release ?? data.sha}`
+const source = `${data.repo}/blob/${data.sha}`
 
 function renderLeaderboard(view, overall = data.overall) {
   // Render the real TSX in Node with the selected view seeded in React state.
@@ -52,19 +52,45 @@ function renderLeaderboard(view, overall = data.overall) {
   )
 }
 
-test("the standings, scoring commands, and citation use the v1.6.0 release", () => {
-  assert.equal(data.release, "v1.6.0")
-  assert.equal(data.sha, "9d1d0985e610814c5c844a781ce9fc85a5b46423")
+test("the citation links to v2.1.0 and the scoring commands use the board snapshot", () => {
+  assert.equal(data.release, "v2.1.0")
+  assert.equal(data.sha, "e98b1b2f21b5d3a89084e381493da5914c29c16f")
   const citation = readFileSync(
     new URL("../public/opal-bench/CITATION.cff", import.meta.url),
     "utf8"
   )
-  assert.match(citation, /^version: 1\.6\.0\r?$/m)
+  assert.match(citation, /^version: 2\.1\.0\r?$/m)
   assert.match(citation, /^license: Apache-2\.0\r?$/m)
-  assert.match(data.quickstart, /^git clone --branch v1\.6\.0 /)
-  assert.ok(citation.includes(data.repo + "/releases/tag/v1.6.0"))
-  assert.match(data.replay, /^git clone --branch v1\.6\.0 /)
+  assert.ok(citation.includes(data.repo + "/releases/tag/v2.1.0"))
+  for (const commands of [data.quickstart, data.replay]) {
+    assert.ok(commands.startsWith(`git clone ${data.repo}.git\n`))
+    assert.ok(commands.includes(`\ngit checkout --detach ${data.sha}\n`))
+  }
   assert.match(data.replay, /python -m tools\.reproduce_external_report /)
+})
+
+test("the current standings match the renamed public boards", () => {
+  assert.deepEqual(
+    data.sealedBoards.map(({ path }) => path),
+    [
+      "tracks/combined_leaderboard.md",
+      "tracks/growth/leaderboard.md",
+      "tracks/norman-expression/leaderboard.md",
+      "tracks/emeraldbay-chem/leaderboard.md",
+    ]
+  )
+  const [combined, growth, norman, emeraldbay] = data.sealedBoards
+  assert.deepEqual(combined.table.split("\n").slice(2), [
+    "| 1 | Singles-ridge | 127.593 | 112.943 | 251.036 | 153.511 |",
+    "| 2 | Opal v1 | 127.803 | 116.434 | 231.138 | 150.949 |",
+  ])
+  assert.match(growth.table, /\| 3 \| OPAL_V1_GROWTH \| 127\.803 \|/)
+  assert.match(norman.table, /\| 1 \| OPAL_V1_KERNEL \| \*\*116\.434\*\* \|/)
+  assert.match(
+    emeraldbay.table,
+    /\| 7 \| OPAL_V1_EMERALDBAY \| 231\.14 \| qualified \|/
+  )
+  assert.doesNotMatch(JSON.stringify(data), /opal[ _-]*v?2/i)
 })
 
 test("adapted Overall is the default and both Overall boards have no budget filter", () => {
