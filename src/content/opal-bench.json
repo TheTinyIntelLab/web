@@ -1,11 +1,33 @@
 {
   "repo": "https://github.com/TheTinyIntelLab/opal-bench",
-  "sha": "9d1d0985e610814c5c844a781ce9fc85a5b46423",
-  "release": "v1.6.0",
-  "tagline": "Predict combinatorial CRISPR growth in a lab you have never seen.",
-  "quickstart": "git clone --branch v1.6.0 https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\nopal-bench-score fewshot",
+  "sha": "e98b1b2f21b5d3a89084e381493da5914c29c16f",
+  "release": "v2.1.0",
+  "sealedBoards": [
+    {
+      "id": "combined",
+      "path": "tracks/combined_leaderboard.md",
+      "table": "| Rank | Entrant | growth | norman-expression | emeraldbay-chem | Combined |\n| ---: | --- | ---: | ---: | ---: | ---: |\n| 1 | Singles-ridge | 127.593 | 112.943 | 251.036 | 153.511 |\n| 2 | Opal v1 | 127.803 | 116.434 | 231.138 | 150.949 |"
+    },
+    {
+      "id": "growth",
+      "path": "tracks/growth/leaderboard.md",
+      "table": "| Rank | Entrant | Growth Score ↑ |\n| ---: | --- | ---: |\n| 1 | MID | 136.040 |\n| 2 | ADD | 132.716 |\n| 3 | OPAL_V1_GROWTH | 127.803 |\n| 4 | SINGLES_RIDGE | 127.593 |\n| 5 | MIN | 124.416 |\n| 6 | FS_LIN5_LAM | 113.822 |\n| 7 | MAX_ABS | 111.128 |\n| 8 | TRAIN_MEAN | 13.586 |\n| 9 | ZERO | 7.288 |"
+    },
+    {
+      "id": "norman-expression",
+      "path": "tracks/norman-expression/leaderboard.md",
+      "table": "| Rank | Entrant | Sealed Norman |\n| ---: | --- | ---: |\n| 1 | OPAL_V1_KERNEL | **116.434** |\n| 2 | SINGLES_RIDGE | **112.943** |\n| 3 | GEARS_LITE_CPU | **108.338** |\n| 4 | CPA_BIOLORD_CPU | **105.415** |\n| 5 | ADD | **100.000** |\n| 6 | MAX_ABS | **98.558** |\n| 7 | PCA_LINEAR_RIDGE | **98.539** |\n| 8 | SCLAMBDA_LATENT_CPU | **88.112** |\n| 9 | MID | **67.039** |\n| 10 | TRAIN_MEAN | **29.199** |\n| 11 | ZERO | **21.613** |"
+    },
+    {
+      "id": "emeraldbay-chem",
+      "path": "tracks/emeraldbay-chem/leaderboard.md",
+      "table": "| Rank | Entrant | Sealed score ↑ | v2.1 floor |\n| ---: | --- | ---: | --- |\n| 1 | CPA_STYLE | 361.88 | qualified |\n| 2 | SINGLES_RIDGE | 251.04 | qualified |\n| 3 | DEEPCE_MULTIDCP_STYLE | 247.08 | qualified |\n| 4 | CHEMCPA_STYLE | 244.09 | qualified |\n| 5 | COMBOSC_STYLE | 236.58 | qualified |\n| 6 | LOEWE_EXPR | 232.98 | qualified |\n| 7 | OPAL_V1_EMERALDBAY | 231.14 | qualified |\n| 8 | ZERO | 208.31 | below_emeraldbay_floor |\n| 9 | MID | 200.14 | below_emeraldbay_floor |\n| 10 | MAX_ABS | 124.40 | below_emeraldbay_floor |\n| 11 | BLISS_EXPR | 101.13 | below_emeraldbay_floor |\n| 12 | ADD | 100.00 | below_emeraldbay_floor |"
+    }
+  ],
+  "tagline": "Standalone benchmarks for predicting growth and gene expression under paired perturbations.",
+  "quickstart": "git clone https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\ngit checkout --detach e98b1b2f21b5d3a89084e381493da5914c29c16f\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\nopal-bench-score fewshot",
   "submission": "opal-bench-score fewshot --method mypackage.mymodule:make_method --name MYMODEL --rows my_rows.csv.gz",
-  "replay": "git clone --branch v1.6.0 https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\npython -m tools.reproduce_external_report --output /path/to/replayed-report",
+  "replay": "git clone https://github.com/TheTinyIntelLab/opal-bench.git\ncd opal-bench\ngit checkout --detach e98b1b2f21b5d3a89084e381493da5914c29c16f\npython -m pip install -r requirements.lock\npython -m pip install --no-build-isolation --no-deps -e .\npython -m tools.reproduce_external_report --output /path/to/replayed-report",
   "tracks": [
     {
       "id": "registered-dev",

@@ -3,8 +3,7 @@ import { resolve } from "node:path"
 
 const root = new URL("../", import.meta.url)
 const repo = "https://github.com/TheTinyIntelLab/opal-bench"
-const release = "v1.6.0"
-const pinnedCommit = "9d1d0985e610814c5c844a781ce9fc85a5b46423"
+const pinnedCommit = "e98b1b2f21b5d3a89084e381493da5914c29c16f"
 const api = "https://api.github.com/repos/TheTinyIntelLab/opal-bench"
 
 async function get(url, { optional = false } = {}) {
@@ -62,6 +61,8 @@ const [
   footprintJson,
   trackJson,
   prospective,
+  combinedBoard,
+  growthBoard,
 ] = await Promise.all([
   sourceFile("README.md"),
   sourceFile("leaderboard/external-results.json"),
@@ -73,7 +74,48 @@ const [
   sourceFile("leaderboard/footprint.json", true),
   sourceFile("leaderboard/track-scores.json", true),
   sourceFile("PROSPECTIVE.md", true),
+  sourceFile("tracks/combined_leaderboard.md", sha !== pinnedCommit),
+  sourceFile("tracks/growth/leaderboard.md", sha !== pinnedCommit),
 ])
+
+const sealedBoards =
+  combinedBoard === null || growthBoard === null
+    ? []
+    : await Promise.all(
+        [
+          ["combined", "tracks/combined_leaderboard.md", [0, 1, 2, 3, 4, 5]],
+          ["growth", "tracks/growth/leaderboard.md", [0, 1, 2]],
+          [
+            "norman-expression",
+            "tracks/norman-expression/leaderboard.md",
+            [0, 1, 2],
+          ],
+          [
+            "emeraldbay-chem",
+            "tracks/emeraldbay-chem/leaderboard.md",
+            [0, 1, 2, 19],
+          ],
+        ].map(async ([id, path, columns]) => {
+          // Import the headline table in its published order and precision.
+          const markdown =
+            id === "combined"
+              ? combinedBoard
+              : id === "growth"
+                ? growthBoard
+                : await sourceFile(path)
+          const table = markdown.match(/^\|[^\r\n]+(?:\r?\n\|[^\r\n]+)+/m)?.[0]
+          if (!table) throw new Error(`Missing Opal-Bench table in ${path}`)
+          const rows = table.split(/\r?\n/).map((line) => {
+            const cells = line.trim().split("|").slice(1, -1)
+            if (columns.some((column) => !cells[column]?.trim()))
+              throw new Error(`Incomplete Opal-Bench table in ${path}`)
+            return `| ${columns.map((column) => cells[column].trim()).join(" | ")} |`
+          })
+          if (rows.length < 3)
+            throw new Error(`Empty Opal-Bench table in ${path}`)
+          return { id, path, table: rows.join("\n") }
+        })
+      )
 
 const metricHeaders = ["Method", "MSE / MID"]
 const number = new Intl.NumberFormat("en-US")
@@ -940,28 +982,13 @@ if (supplementalJson !== null) {
 const commands = readme
   .split(/\r?\n/)
   .map((line) => line.replace(/\s+#.*$/, "").trim())
-const install = commands
-  .filter(
-    (line) =>
-      line.startsWith("git clone --branch ") ||
-      line === "cd opal-bench" ||
-      line.startsWith("python -m pip install ")
-  )
+const installDependencies = commands
+  .filter((line) => line.startsWith("python -m pip install "))
   .join("\n")
-const replayInstall =
-  sha && sha !== pinnedCommit
-    ? install
-        .replace(/^git clone --branch .+$/m, `git clone ${repo}.git`)
-        .replace(
-          /^cd opal-bench$/m,
-          `cd opal-bench\ngit checkout --detach ${sha}`
-        )
-    : localSource
-      ? install
-          .split("\n")
-          .filter((line) => line.startsWith("python -m pip install "))
-          .join("\n")
-      : install
+const install = sha
+  ? `git clone ${repo}.git\ncd opal-bench\ngit checkout --detach ${sha}\n${installDependencies}`
+  : installDependencies
+const release = citation.match(/^version: (\d+\.\d+\.\d+)\r?$/m)?.[1]
 const submission = commands.find((line) =>
   line.startsWith("opal-bench-score fewshot --method ")
 )
@@ -972,7 +999,7 @@ const replay =
   commands.find(
     (line) => line === "python -m pytest -q tests/test_reproduce_external.py"
   )
-if (!install || !submission || !replay)
+if (!installDependencies || !submission || !replay)
   throw new Error("Missing README scoring commands")
 await writeFile(new URL("public/opal-bench/CITATION.cff", root), citation)
 await writeFile(
@@ -981,11 +1008,12 @@ await writeFile(
     {
       repo,
       sha,
-      release: sha === pinnedCommit ? release : null,
+      release: release ? `v${release}` : null,
+      sealedBoards,
       tagline: readme.match(/<p>([^<]+)<\/p>/)?.[1],
       quickstart: `${install}\nopal-bench-score fewshot`,
       submission,
-      replay: `${replayInstall}\n${replay}`,
+      replay: `${install}\n${replay}`,
       tracks: [
         ...external.tracks,
         ...frontierTracks,

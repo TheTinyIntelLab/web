@@ -9,7 +9,7 @@ import {
 import data from "@/src/content/opal-bench.json"
 
 const description =
-  "Compare methods for held-out-lab CRISPR pair growth prediction, replay the published tables, or submit a method."
+  "Compare sealed benchmark results for CRISPR pair growth, paired-perturbation gene expression, and drug combinations."
 export const metadata: Metadata = {
   title: "Opal-Bench",
   description,
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
 }
 
 export default function OpalBench() {
-  const sourceRef = data.release ?? data.sha ?? "main"
+  const sourceRef = data.sha ?? "main"
   const source = `${data.repo}/blob/${sourceRef}`
   const leaderboard = `${source}/leaderboard/LEADERBOARD.md`
   const frontier = data.frontier as OpalFrontier | null
@@ -31,7 +31,7 @@ export default function OpalBench() {
         <p className="mt-5 text-lg leading-relaxed">{data.tagline}</p>
         <div className="mt-6 flex flex-wrap gap-x-6 gap-y-3 font-heading text-sm">
           <a
-            href={`${data.repo}/tree/${sourceRef}`}
+            href={data.repo}
             className="inline-flex items-center gap-1 underline"
           >
             Code on GitHub{" "}
@@ -68,28 +68,24 @@ export default function OpalBench() {
           </a>
         </div>
         <p className="mt-5 font-heading text-xs text-muted-foreground">
-          {data.release && data.sha ? (
+          {data.release && (
             <a
               href={`${data.repo}/releases/tag/${data.release}`}
               className="underline"
             >
-              Release {data.release} ({data.sha.slice(0, 7)})
+              Release {data.release}
             </a>
-          ) : data.sha ? (
+          )}
+          {data.release && " · "}
+          {data.sha ? (
             <a href={`${data.repo}/commit/${data.sha}`} className="underline">
-              Source commit {data.sha.slice(0, 7)}
+              Source commit {sourceRef.slice(0, 7)}
             </a>
           ) : (
             "Local working-tree snapshot"
           )}
         </p>
       </header>
-      <p>
-        You get a new screen&apos;s single-gene scores and a few measured pairs,
-        then predict the rest. Whole labs are held out of training. Every method
-        gets the same calibration pairs, and those pairs are excluded from
-        scoring.
-      </p>
       <nav
         aria-label="On this page"
         className="mt-8 flex flex-wrap gap-x-5 gap-y-3 border-y py-5 text-xs text-muted-foreground"
@@ -99,6 +95,12 @@ export default function OpalBench() {
           className="hover:text-foreground hover:underline"
         >
           Leaderboard
+        </a>
+        <a
+          href="#growth-legacy"
+          className="hover:text-foreground hover:underline"
+        >
+          growth-legacy
         </a>
         <a href="#run" className="hover:text-foreground hover:underline">
           Run it locally
@@ -112,6 +114,53 @@ export default function OpalBench() {
       </nav>
       <section id="leaderboard" className="mt-10 scroll-mt-8">
         <h2 className="mb-5 text-[22px] leading-snug">Leaderboard</h2>
+        {data.sealedBoards.length > 0 && (
+          <>
+            <p>
+              The three standalone boards are the primary results. The
+              retrospective combined score summarizes performance across their
+              different protocols. To qualify for the combined ranking, an
+              entrant must beat ZERO on EmeraldBay and have positive zero-shot
+              Pearson delta correlation on Track A.
+            </p>
+            <p className="mt-4">
+              On growth, entrants refit from scratch on a lab-, gene-, and
+              pair-disjoint split. The held-out screens had been used during
+              architecture design. See the{" "}
+              <a
+                href={`${source}/tracks/TRACK_RENAME.md`}
+                className="underline"
+              >
+                growth track rename
+              </a>{" "}
+              for how the current and historical boards are labeled.
+            </p>
+            {data.sealedBoards.map(({ id, path, table }) => (
+              <section key={id} id={id} className="mt-8 scroll-mt-8">
+                <h3 className="mb-3 text-lg">
+                  {id === "combined" ? "Combined score" : id}
+                </h3>
+                <ArticleBody body={table} />
+                <a
+                  href={`${source}/${path}`}
+                  className="mt-3 inline-block font-heading text-sm underline"
+                >
+                  Full {id} leaderboard
+                </a>
+              </section>
+            ))}
+          </>
+        )}
+      </section>
+      <section id="growth-legacy" className="mt-12 scroll-mt-8">
+        <h2 className="mb-5 text-[22px] leading-snug">growth-legacy</h2>
+        <p className="mb-4">
+          The retired growth track preserves the registered and post-hoc results
+          on the locked test and SHEN26 for historical comparison.{" "}
+          <a href={`${leaderboard}#leaderboard-views`} className="underline">
+            Full growth-legacy leaderboard
+          </a>
+        </p>
         <p>
           The registered round compares {data.roster.length} scored methods on
           17 rebuilt development labs, a four-lab locked test, and retrospective
@@ -327,16 +376,22 @@ export default function OpalBench() {
           </a>{" "}
           for the full command list.
         </p>
-        <h3 className="mb-2 text-lg">Run the shipped historical baselines</h3>
+        {!data.sha && (
+          <p className="mb-6">
+            Run both examples from the root of your Opal-Bench checkout.
+          </p>
+        )}
+        <h3 className="mb-2 text-lg">
+          Run the shipped growth-legacy baselines
+        </h3>
         <p className="mb-4">
           These commands score the shipped historical inputs on a CPU.
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.quickstart}\n\`\`\``} />
-        <h3 className="mt-6 mb-2 text-lg">Replay the published tables</h3>
+        <h3 className="mt-6 mb-2 text-lg">Replay growth-legacy results</h3>
         <p className="mb-4">
           The replay regenerates the registered{frontier && " and post-hoc"}{" "}
           standings and results JSON from bundled aggregate error receipts.
-          {!data.sha && " Run it from the root of your benchmark checkout."}
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.replay}\n\`\`\``} />
       </section>
@@ -380,12 +435,17 @@ export default function OpalBench() {
           <a href={`${source}/DATASET_CARD.md`} className="underline">
             dataset card
           </a>{" "}
-          describes the public data and its limits. Opal-Bench software is
-          licensed under{" "}
+          describes the historical growth data and its limits. The growth scorer
+          is licensed under{" "}
           <a href={`${source}/LICENSE`} className="underline">
             Apache License 2.0
           </a>
-          . Benchmark data retain their{" "}
+          . The{" "}
+          <a href={`${source}/tracks/README.md`} className="underline">
+            track index
+          </a>{" "}
+          documents scoring and licensing for the standalone tracks. Historical
+          growth data retain their{" "}
           <a href={`${source}/DATA_LICENSES.md`} className="underline">
             per-source terms
           </a>
