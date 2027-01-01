@@ -79,7 +79,7 @@ export default function OpalBench() {
           {data.release && " · "}
           {data.sha ? (
             <a href={`${data.repo}/commit/${data.sha}`} className="underline">
-              Source commit {data.sha.slice(0, 7)}
+              Source commit {sourceRef.slice(0, 7)}
             </a>
           ) : (
             "Local working-tree snapshot"
@@ -376,6 +376,11 @@ export default function OpalBench() {
           </a>{" "}
           for the full command list.
         </p>
+        {!data.sha && (
+          <p className="mb-6">
+            Run both examples from the root of your Opal-Bench checkout.
+          </p>
+        )}
         <h3 className="mb-2 text-lg">
           Run the shipped growth-legacy baselines
         </h3>
@@ -387,7 +392,6 @@ export default function OpalBench() {
         <p className="mb-4">
           The replay regenerates the registered{frontier && " and post-hoc"}{" "}
           standings and results JSON from bundled aggregate error receipts.
-          {!data.sha && " Run it from the root of your benchmark checkout."}
         </p>
         <ArticleBody body={`\`\`\`bash\n${data.replay}\n\`\`\``} />
       </section>
